@@ -46,9 +46,19 @@
       
     
     
-      <link rel="stylesheet" href="../../../../assets/keyboard-md.css">
+      <link rel="stylesheet" href="../../../../assets/css/keyboard-base.css">
     
-      <link rel="stylesheet" href="../../../../assets/jianpu.css">
+      <link rel="stylesheet" href="../../../../assets/css/keyboard-board.css">
+    
+      <link rel="stylesheet" href="../../../../assets/css/keyboard-score.css">
+    
+      <link rel="stylesheet" href="../../../../assets/css/keyboard-modals.css">
+    
+      <link rel="stylesheet" href="../../../../assets/css/keyboard-layout.css">
+    
+      <link rel="stylesheet" href="../../../../assets/css/keyboard-player.css">
+    
+      <link rel="stylesheet" href="../../../../assets/css/jianpu.css">
     
     <script>__md_scope=new URL("../../../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
@@ -5453,13 +5463,44 @@
 <p><a href="https://pan.baidu.com/s/1id0JrxitiSnNLb7ugOhKjA?pwd=3ygw" target="_blank">对应的高清简谱、五线谱，图片、pdf资源</a></p>
 <hr />
 <style>
-  /* 简谱显示开关：只影响本页打印/播放视图，不改引擎 */
-  #svgHost.hide-jp .flowJp { display: none !important; }
+      /* 简谱显示开关：只影响本页打印/播放视图，不改引擎 */
+    #svgHost.hide-jp .flowJp { display: none !important; }
+    /* 五线谱左侧的音名标注（扇形指向线）：无论简谱显示还是隐藏，都一致显示 */
+    /* 音高标注画在 viewBox 之外：让 svg 允许溢出，标注才能显示在谱面左侧留白里（谱面本身不动） */
+    #svgHost .flowSys svg { overflow: visible; }
+    #svgHost .lineName, #svgHost .lineLeader { display: block; }
+    /* 独立播放页：舞台宽度铺满页面左右两侧（去掉引擎默认的 9:16 居中窄列）。
+       谱面/键盘宽度由引擎按容器宽度重排（见文末 resize 脚本），窗口变化自动跟随。
+       门控：keyboard-md-boot.js 只在 #kbMd 直接挂在 body 下（独立页）时加 .kb-standalone；
+       嵌进 mkdocs 正文时不加类，舞台保持引擎默认的 9:16 窄列，不干扰站点排版。 */
+    .kb-standalone .stage {
+      width: 100% !important;
+      max-width: none !important;
+      height: 100vh !important;
+      margin: 0 !important;
+      align-self: stretch !important;
+    }
+    /* 独立播放页的页面级规则（原来在 keyboard-base.css 里的 body/html 规则搬到这里门控）：
+       只有 boot 加了 .kb-standalone-page 类才生效，mkdocs 站点页不会命中 */
+    html.kb-standalone-page,
+    body.kb-standalone-page {
+      height: 100%;
+    }
+    body.kb-standalone-page {
+      margin: 0;
+      background: #07090c;
+      color: #e6e8ee;
+      font: 14px/1.5 -apple-system, "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+      overflow: hidden;
+    }
 </style>
 
 <div class="kb-md" id="kbMd" data-song="../song.data.js">
   <div id="app">
     <div class="stage">
+      <div id="bar">
+        <div id="barfill"></div>
+      </div>
       <div class="topbar">
         <button class="btn primary" id="playBtn" disabled>播放</button>
         <button class="btn" id="restartBtn" disabled>重播</button>
@@ -5473,12 +5514,17 @@
         <label class="chk" title="88 键 / 跟随曲子音域"><input type="checkbox" id="fullChk"> 88 键</label>
         <span id="time">0:00 / 0:00</span>
       </div>
+
       <div id="emptyHint" class="empty-hint">
         <b>还没有载入数据</b>
+        <span>把导出的数据 <code>.js</code> 拖到本页，或改名为 <code>song.data.js</code> 放在本页旁边</span>
+        <span>数据文件由 keyboard-svg-vertical.html 的「导出数据 JS」生成</span>
       </div>
+
       <section id="svgWrap" hidden>
-        <div id="svgHost"></div>
+        <div id="svgHost" class="hide-jp"></div>
       </section>
+
       <main id="board">
         <div id="keys"></div>
       </main>
@@ -5486,24 +5532,200 @@
   </div>
 </div>
 <script>
-    // 简谱显示开关：在 #svgHost 上挂 hide-jp 类隐藏 .flowJp（五线谱保留）。
-    // 类挂在宿主上，引擎重排（resize/竖屏自适应）重建 .flowJp 后开关状态依然生效。
-    (function () {
-      var btn = document.getElementById('jpToggleBtn');
-      var host = document.getElementById('svgHost');
-      if (!btn || !host) return;
-      function refresh() {
-        var hidden = host.classList.contains('hide-jp');
-        btn.textContent = hidden ? '显示简谱' : '隐藏简谱';
-        btn.title = hidden ? '当前仅五线谱，点击显示五线谱+简谱' : '当前五线谱+简谱，点击隐藏简谱';
-      }
-      btn.addEventListener('click', function () {
-        host.classList.toggle('hide-jp');
-        refresh();
-      });
+  // ================= 简谱显示开关 + 五线谱音名标注（与 页面\静态播放.html 一致） =================
+  (function () {
+    var btn = document.getElementById('jpToggleBtn');
+    var host = document.getElementById('svgHost');
+    if (!btn || !host) return;
+    function refresh() {
+      var hidden = host.classList.contains('hide-jp');
+      btn.textContent = hidden ? '显示简谱' : '隐藏简谱';
+      btn.title = hidden ? '当前仅五线谱，点击显示五线谱+简谱' : '当前五线谱+简谱，点击隐藏简谱';
+    }
+    btn.addEventListener('click', function () {
+      host.classList.toggle('hide-jp');
       refresh();
-    })();
-  </script>
+    });
+    refresh();
+
+    // ================= 五线谱左侧音名标注（简谱显示/隐藏都一致显示） =================
+    // MuseScore 导出的 SVG：.StaffLines 是五线谱的每条线（polyline），.Clef 是谱号字形。
+    // 引擎把每个 system 裁剪成一个 svg（viewBox 即裁剪窗），DOM 里仍是整页内容，
+    // 所以标注时要按「谱表是否落在当前 viewBox 的 y 窗口内」过滤。
+    // 五条线的音高（带八度），底线 → 顶线（调号不改变音名）：
+    var LINE_NAMES = {
+      treble: ['E4', 'G4', 'B4', 'D5', 'F5'],   // 高音谱号：锚在底线往上第 2 条线（G 线）
+      bass: ['G2', 'B2', 'D3', 'F3', 'A3'],     // 低音谱号：锚在底线往上第 4 条线（F 线）
+      alto: ['F3', 'A3', 'C4', 'E4', 'G4']      // 中音谱号：锚在中间（第 3 条）线（C 线）
+    };
+    var NS = 'http://www.w3.org/2000/svg';
+    // 音高标注画在 viewBox 左边界之外（谱面原样不动、不缩放），靠 svg 的 overflow: visible 显示在谱面左侧留白里
+    var X_NEAR = 26;   // 近列（li 为偶）音高文字右缘到谱线左端的距离
+    var X_FAR = 89;    // 远列（li 为奇）音高文字右缘到谱线左端的距离，与近列错开左右相间的两列
+    var X_TIP = 8;     // 指向线尖端（指到谱线左端处）到谱线左端的距离
+    var FONT = 48;     // 音高字号（viewBox 单位）
+    var LEADER_W = 4;  // 指向线宽（viewBox 单位，常规谱面大小下约 0.6px）
+
+
+    function num(v) { var n = parseFloat(v); return isFinite(n) ? n : null; }
+
+    // 把 StaffLines 按 y 分组为谱表（与引擎同规则：相邻线间距 > 40 断为新谱表）
+    function collectStaves(svg) {
+      var pls = svg.querySelectorAll('.StaffLines');
+      var lines = [], i, j;
+      for (i = 0; i < pls.length; i++) {
+        var pts = (pls[i].getAttribute('points') || '').trim().split(/\s+/);
+        var xs = [], ys = [];
+        for (j = 0; j < pts.length; j++) {
+          var xy = pts[j].split(',');
+          if (xy.length < 2) continue;
+          var px = num(xy[0]), py = num(xy[1]);
+          if (px === null || py === null) continue;
+          xs.push(px); ys.push(py);
+        }
+        if (!xs.length) continue;
+        lines.push({
+          y: (Math.min.apply(null, ys) + Math.max.apply(null, ys)) / 2,
+          x0: Math.min.apply(null, xs)
+        });
+      }
+      lines.sort(function (a, b) { return a.y - b.y; });
+      var staves = [], cur = null;
+      for (i = 0; i < lines.length; i++) {
+        if (!cur || lines[i].y - cur[cur.length - 1].y > 40) { cur = [lines[i]]; staves.push(cur); }
+        else cur.push(lines[i]);
+      }
+      return staves;
+    }
+
+    // 按谱号字形的锚线判断谱表用什么谱号：G 谱号锚在底数第 2 线 → treble，依此类推
+    function clefTypeFor(svg, staff) {
+      var clefs = svg.querySelectorAll('.Clef');
+      if (!clefs.length) return null;
+      var top = staff[0].y, bot = staff[staff.length - 1].y;
+      var x0 = staff[0].x0, n = staff.length;
+      var spacing = n > 1 ? (bot - top) / (n - 1) : 24.8;
+      var bestY = null, bestD = Infinity;
+      for (var i = 0; i < clefs.length; i++) {
+        var tr = /matrix\(\s*([^)]+)\)/.exec(clefs[i].getAttribute('transform') || '');
+        if (!tr) continue;
+        var v = tr[1].split(',');
+        if (v.length < 6) continue;
+        var cx = parseFloat(v[4]), cy = parseFloat(v[5]);
+        if (!isFinite(cx) || !isFinite(cy)) continue;
+        if (cy < top - spacing || cy > bot + spacing) continue;   // 谱号须落在本谱表范围内
+        if (cx < x0 - 40 || cx > x0 + 300) continue;              // 谱号画在谱表左端
+        var d = Math.abs(cy - (top + bot) / 2);
+        if (d < bestD) { bestD = d; bestY = cy; }
+      }
+      if (bestY === null) return null;
+      var idxFromBottom = n - 1 - Math.round((bestY - top) / spacing);
+      if (idxFromBottom === 1) return 'treble';
+      if (idxFromBottom === 3) return 'bass';
+      if (idxFromBottom === 2) return 'alto';
+      return null;
+    }
+
+    // 给本 svg 内每个可见谱表的五条线加音名 <text>（幂等：已标过则跳过）
+    function annotateSvg(svg) {
+      if (!svg || svg.hasAttribute('data-lineNames')) return;
+      var vbAttr = svg.getAttribute('viewBox');
+      var vb = (vbAttr || '').split(/[\s,]+/).map(Number);
+      if (vb.length < 4 || !isFinite(vb[2]) || !isFinite(vb[3]) || vb[2] <= 0 || vb[3] <= 0) return;
+      svg.setAttribute('data-lineNames', '1');
+
+      var winTop = vb[1] - 6, winBot = vb[1] + vb[3] + 6;
+      var staves = collectStaves(svg);
+      var made = 0;
+      for (var i = 0; i < staves.length; i++) {
+        var staff = staves[i];
+        if (staff.length < 3) continue;
+        var top = staff[0].y, bot = staff[staff.length - 1].y;
+        if (top < winTop || bot > winBot) continue;   // 只标落在本 system 裁剪窗内的谱表
+        var type = clefTypeFor(svg, staff);
+        if (!type) continue;
+        var names = LINE_NAMES[type];
+        var x0 = staff[0].x0;
+        var n = staff.length;
+        // 音高与对应谱线对齐：每个标注的垂直位置就取它对应那条谱线的 y（上下留白天然相等，
+        // 整体不再偏高/偏低）；水平方向左右两列错位（li 偶近列、li 奇远列），两列 x 区间互不干扰，
+        // 所以即使行距等于线距也不会挤在一起；指向线从音高右缘水平指到谱线左端，不倾斜。
+        var font = FONT;
+        for (var li = 0; li < n; li++) {
+          var ni = n - 1 - li;   // 顶线 → 数组里最高的音名
+          if (!names[ni]) continue;
+          var ly = staff[li].y;                                 // 与对应谱线对齐
+          var xr = x0 - (li % 2 ? X_FAR : X_NEAR);              // 错位显示：奇数行远列、偶数行近列（左右左右相间）
+          var t = document.createElementNS(NS, 'text');
+          t.setAttribute('class', 'lineName');
+          t.setAttribute('x', String(xr));
+          t.setAttribute('y', String(ly));
+          t.setAttribute('text-anchor', 'end');
+          t.setAttribute('dominant-baseline', 'central');
+          t.setAttribute('font-size', String(font));
+          t.setAttribute('fill', '#444');
+          t.textContent = names[ni];
+          svg.appendChild(t);
+          var lead = document.createElementNS(NS, 'polyline');
+          lead.setAttribute('class', 'lineLeader');
+          lead.setAttribute('points', (xr + 8) + ',' + ly + ' ' + (x0 - X_TIP) + ',' + ly);   // 水平指向线，不倾斜
+          lead.setAttribute('fill', 'none');
+          lead.setAttribute('stroke', '#888');
+          lead.setAttribute('stroke-width', String(LEADER_W));
+          svg.appendChild(lead);
+          made++;
+        }
+      }
+    }
+
+    function syncAll() {
+      var svgs = host.querySelectorAll('.flowSys svg');
+      for (var i = 0; i < svgs.length; i++) annotateSvg(svgs[i]);
+    }
+
+    // 引擎在 resize/换数据时会重建 DOM → 重建后重新标注；hide-jp 切换也会触发同步。
+    var raf = 0;
+    function schedule() {
+      if (raf) return;
+      raf = requestAnimationFrame(function () { raf = 0; syncAll(); });
+    }
+    try {
+      new MutationObserver(schedule).observe(host, { childList: true, attributes: true, attributeFilter: ['class'] });
+    } catch (e) { }
+    schedule();
+  })();
+
+  // ================= 嵌入版专属：谱面随页面宽度自动缩放 =================
+  // 引擎只在「竖屏模式按钮」点击时才按新宽度重排；嵌入版（含 mkdocs 场景）里
+  // 窗口缩放、侧栏展开/收起都会改变容器宽度，这里监听宽度变化并按新宽度重建谱面，
+  // 让谱面随页面增大或缩小。防抖 160ms；宽度没变不重建；谱面未首次构建前不触发。
+  (function () {
+    var host = document.getElementById('svgHost');
+    if (!host) return;
+    var lastW = 0;          // 上次谱面构建时的容器宽度（0 = 还没记基线）
+    var timer = 0;
+    function relayout() {
+      var w = host.clientWidth;
+      if (!w || w === lastW) return;      // 宽度没变（只是高度/重绘）→ 不重建
+      var isBaseline = (lastW === 0);     // 第一次只记基线：引擎刚按当前宽度建好，不必重建
+      lastW = w;
+      if (isBaseline) return;
+      if (typeof window.buildFlow !== 'function') return;
+      if (!host.querySelector('.flowSys')) return;   // 谱面还没首次构建 → 等引擎自己建
+      try { window.buildFlow(); } catch (e) { }
+    }
+    function schedule() {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(function () { timer = 0; relayout(); }, 160);
+    }
+    window.addEventListener('resize', schedule);
+    window.addEventListener('orientationchange', schedule);
+    try {
+      // ResizeObserver 连「容器宽度变而窗口没变」的场景也能覆盖（mkdocs 侧栏收起/展开）
+      if (window.ResizeObserver) new ResizeObserver(schedule).observe(host);
+    } catch (e) { }
+  })();
+</script>
 
 
 
@@ -5539,7 +5761,7 @@
       <div class="md-copyright">
   
     <div class="md-copyright__highlight">
-      Copyright © 2024 linkandgate, Inc. Built with Docusaurus.
+      Copyright © 2026 linkandgate, Inc. Built with Docusaurus.
     </div>
   
   
@@ -5567,13 +5789,33 @@
     
       <script src="../../../../assets/javascripts/bundle.d7c377c4.min.js"></script>
       
-        <script src="../../../../assets/jianpu-fonts.js"></script>
+        <script src="../../../../assets/js/jianpu-fonts.js"></script>
       
-        <script src="../../../../assets/keyboard-md-flags.js"></script>
+        <script src="../../../../assets/js/keyboard-01-dom.js"></script>
       
-        <script src="../../../../assets/keyboard-core.js"></script>
+        <script src="../../../../assets/js/keyboard-02-playback.js"></script>
       
-        <script src="../../../../assets/keyboard-md-boot.js"></script>
+        <script src="../../../../assets/js/keyboard-03-export-video.js"></script>
+      
+        <script src="../../../../assets/js/keyboard-04-score.js"></script>
+      
+        <script src="../../../../assets/js/keyboard-05-head.js"></script>
+      
+        <script src="../../../../assets/js/keyboard-06-align.js"></script>
+      
+        <script src="../../../../assets/js/keyboard-07-import-events.js"></script>
+      
+        <script src="../../../../assets/js/keyboard-09-flow.js"></script>
+      
+        <script src="../../../../assets/js/keyboard-10-jp2.js"></script>
+      
+        <script src="../../../../assets/js/keyboard-11-jp-play.js"></script>
+      
+        <script src="../../../../assets/js/keyboard-12-dataio.js"></script>
+      
+        <script src="../../../../assets/js/keyboard-13-record.js"></script>
+      
+        <script src="../../../../assets/js/keyboard-md-boot.js"></script>
       
     
   </body>

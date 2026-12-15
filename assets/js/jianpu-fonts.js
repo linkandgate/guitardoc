@@ -4,7 +4,7 @@
 
    注意：fontLoadData 必须是「数组」，每项 { name, url, weight }，url 是相对字体根目录的路径。
    换 CDN 只改下面的 fontRootList，不要动这个数组。 */
-window.fontLoadData = [{"name":"Roman","url":"roman/roman.woff2","weight":"normal"},{"name":"Roman","url":"roman/roman-transformed-bold.woff2","weight":"bold"},{"name":"RomanItalic","url":"roman_italic/roman_italic.woff2","weight":"normal"},{"name":"SparksNMN-EOPNumber","url":"eop_number/eop_number.ttf","weight":"normal"},{"name":"SparksNMN-mscore-20","url":"mscore-20/mscore-20.ttf","weight":"normal"},{"name":"SparksNMN-Bravura","url":"bravura/bravura.woff","weight":"normal"}]
+window.fontLoadData = [{ "name": "Roman", "url": "roman/roman.woff2", "weight": "normal" }, { "name": "Roman", "url": "roman/roman-transformed-bold.woff2", "weight": "bold" }, { "name": "RomanItalic", "url": "roman_italic/roman_italic.woff2", "weight": "normal" }, { "name": "SparksNMN-EOPNumber", "url": "eop_number/eop_number.ttf", "weight": "normal" }, { "name": "SparksNMN-mscore-20", "url": "mscore-20/mscore-20.ttf", "weight": "normal" }, { "name": "SparksNMN-Bravura", "url": "bravura/bravura.woff", "weight": "normal" }]
 
 /* ===== 字体源：强制 CDN =====
    @font-face 的 src 会把这些地址全部列出来，浏览器按顺序尝试，哪个能下载成功就用哪个。
@@ -24,7 +24,7 @@ window.fontCdnRoot = '';
 
 /* 提前和 CDN 建立连接（省掉一次 TLS 握手，字体能早 100~300ms 开始下载）。
    对每个字体源只在 head 里加一次 <link rel=preconnect crossorigin>。 */
-;(function () {
+; (function () {
   var head = document.head || document.getElementsByTagName('head')[0];
   if (!head) return;
   var seen = {};
@@ -45,7 +45,7 @@ window.fontCdnRoot = '';
 
 /* 本地字体目录：只做「回退用」记录，当前不参与加载。
    按本脚本自己的地址推算（.../docs/assets/jianpu-fonts.js → .../docs/assets/fonts/）。 */
-;(function () {
+; (function () {
   var src = (document.currentScript && document.currentScript.src) || '';
   if (!src) {
     var all = document.getElementsByTagName('script');

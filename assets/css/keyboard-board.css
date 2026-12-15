@@ -1,0 +1,94 @@
+/* keyboard-board.css —— 键盘区：键床、白键/黑键、音名、按下态
+   2026-12-14 从原 keyboard-core.css 按功能拆分（原第 150-231、715-725、1126-1132 行），规则顺序不变。
+   引入顺序见 keyboard-base.css 头注释。 */
+
+/* 键床（键盘底座）：几何/内边距/底色的唯一出处（原散落在本文件 4 个块，2026-12-15 合并）。
+   舞台上下文中的高度与外边距由 keyboard-layout.css 的 .stage #board 单条规则覆盖 */
+#board {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  overflow: hidden;
+  margin: auto 0;
+  height: clamp(104px, 11vh, 150px);
+  padding: 6px 2%;
+  box-sizing: border-box;
+  background: #12161d;
+}
+
+/* 键盘外圈黑框（需求 2026-12-15）：唯一规则（原文件内两条合并）；
+   框画在 #keys 上，白键音名（.lab）不受影响 */
+#keys {
+  position: relative;
+  flex: 1 1 auto;
+  border: 5px solid #000000;
+  box-sizing: border-box;
+}
+
+.key {
+  position: absolute;
+  bottom: 0;
+  overflow: hidden;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  transition: background-color .06s linear;
+}
+
+/* 白键：纯白，靠 1px 内阴影做分隔线（太淡的话成片里白键会糊成一片，
+   这里用 #9aa3b0，配合录制画布里的同色竖线，1080 宽缩下去也还看得见） */
+.key.white {
+  height: 100%;
+  z-index: 1;
+  background: #ffffff;
+  border: none;
+  border-radius: 0 0 3px 3px;
+  /* 分隔线画在左边缘：宽度重叠 0.5px 时，自己的左边线不会被前一个键盖住 */
+  box-shadow: inset 1px 0 0 #9aa3b0;
+}
+
+/* 黑键：从后挡板往下伸，窄、短、圆角，高度由 JS 按滑块给定 */
+.key.black {
+  top: 0;
+  bottom: auto;
+  z-index: 2;
+  background: linear-gradient(180deg, #3b3b3b 0%, #1d1d1d 14%, #101010 70%, #060606 100%);
+  border: none;
+  border-radius: 3px;
+  box-shadow: 0 2px 3px rgba(0, 0, 0, .45);
+}
+
+/* 按下 */
+.key.white.on {
+  background: var(--c, #2f81f7);
+  box-shadow: inset 1px 0 0 rgba(0, 0, 0, .12);
+}
+
+.key.black.on {
+  background: var(--c, #2f81f7);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .4);
+}
+
+/* 音名：字号由 JS 按键宽自适应 */
+.lab {
+  font-weight: 500;
+  line-height: 1;
+  padding-bottom: 8px;
+  letter-spacing: .1px;
+  color: #3c3c3c;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.key.black .lab {
+  padding-bottom: 6px;
+  color: #b4b4b4;
+}
+
+.key.white.on .lab {
+  color: #ffffff;
+}
+
+.key.black.on .lab {
+  color: #ffffff;
+}

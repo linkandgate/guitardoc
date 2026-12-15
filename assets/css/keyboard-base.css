@@ -1,0 +1,169 @@
+/* keyboard-base.css —— 页面基础与通用控件
+   2026-12-14 从原 keyboard-core.css 按功能拆分（原第 1-148、407-438 行），规则顺序不变。
+   页面引入顺序：base -> board -> score -> modals -> layout -> player -> jianpu（后者覆盖前者）。
+   2026-12-15 冲突修复：本页样式要嵌进 mkdocs 站点正文，不能再碰 body/html/header/footer/*
+   这类全局选择器（会把站点样式打坏）。全部收进播放器根节点 #kbMd 作用域；
+   独立播放页需要的页面级规则（body 背景/overflow 等）改由 keyboard-md-boot.js
+   在「#kbMd 是 body 直接子节点」时给 html/body 加 .kb-standalone-page 类，
+   配合 静态播放嵌入版.html 内联 <style> 里的门控规则生效。 */
+
+#kbMd,
+#kbMd * {
+  box-sizing: border-box;
+}
+
+#kbMd {
+  /* 唯一规则：合并自原 base 身份块 + layout 的三条（居中死代码块 / display:block / height:100vh） */
+  background: #07090c;
+  color: #e6e8ee;
+  font: 14px/1.5 -apple-system, "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+  height: 100vh;
+}
+
+/* #kbMd #app 与 #kbMd header 的唯一规则在 keyboard-layout.css（布局归属） */
+
+#kbMd .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 8px;
+  cursor: pointer;
+  background: #1b2029;
+  color: #e6e8ee;
+  border: 1px solid #2a3140;
+  font-size: 13px;
+  user-select: none;
+  transition: background .15s;
+}
+
+#kbMd .btn:hover {
+  background: #232a36;
+}
+
+#kbMd .btn.primary {
+  background: #2f81f7;
+  border-color: #2f81f7;
+  color: #fff;
+}
+
+#kbMd .btn.primary:hover {
+  background: #4a92ff;
+}
+
+#kbMd .btn:disabled {
+  opacity: .4;
+  cursor: not-allowed;
+}
+
+#kbMd .chk {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  color: #a8b0c0;
+  cursor: pointer;
+}
+
+#kbMd #vol {
+  width: 78px;
+  accent-color: #2f81f7;
+  /* 隐藏音量（与 #soundChk 一起，原在 keyboard-layout.css 的合并块里） */
+  display: none !important;
+}
+
+#kbMd .chk select {
+  background: #1b2029;
+  color: #e6e8ee;
+  border: 1px solid #2a3140;
+  border-radius: 6px;
+  padding: 3px 6px;
+  font-size: 12px;
+}
+
+/* 谱面 / 键盘的「± 数字输入框」 */
+#kbMd .chk input[type=number] {
+  width: 62px;
+  box-sizing: border-box;
+  padding: 3px 6px;
+  border: 1px solid #2a3140;
+  border-radius: 6px;
+  background: #1b2029;
+  color: #e6e8ee;
+  font-size: 12px;
+  font-family: inherit;
+  text-align: right;
+}
+
+#kbMd .chk input[type=number]:focus {
+  outline: none;
+  border-color: #2f81f7;
+  box-shadow: 0 0 0 2px rgba(47, 129, 247, .22);
+}
+
+#kbMd .chk input[type=number]::-webkit-inner-spin-button,
+#kbMd .chk input[type=number]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+#kbMd .chk input[type=number]::placeholder {
+  color: #5b6577;
+  text-align: right;
+}
+
+/* #kbMd #status 的唯一规则在 keyboard-layout.css（侧栏文字样式归属布局） */
+
+#kbMd #time {
+  margin-left: auto;
+  color: #8a92a4;
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+}
+
+#kbMd #bar {
+  height: 3px;
+  /* 轨道用白色：没播的那一段就应该是白的（和 #scoreHead+#bar 的成片效果一致），
+     播放时只浮出那条彩色进度，不再是一条黑线 */
+  background: #ffffff;
+  flex: none;
+}
+
+#kbMd #barfill {
+  height: 100%;
+  width: 0;
+  background: linear-gradient(90deg, #2f81f7, #7ee787);
+}
+
+#kbMd footer {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: center;
+  padding: 10px 16px 14px;
+  font-size: 12px;
+  color: #8a92a4;
+}
+
+#kbMd .lg {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+#kbMd .lg i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  display: inline-block;
+}
+
+#kbMd .lg b {
+  color: #6b7385;
+  font-weight: 500;
+}
+
+#kbMd .hint {
+  margin-left: auto;
+}

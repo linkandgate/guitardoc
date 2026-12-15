@@ -1,0 +1,237 @@
+/* keyboard-modals.css —— 弹窗与诊断卡：导出/谱面信息/字幕/导出视频服务/诊断信息
+   2026-12-14 从原 keyboard-core.css 按功能拆分（原第 373-405、440-559、1269-1346 行），规则顺序不变。
+   引入顺序见 keyboard-base.css 头注释。 */
+
+.diag-card {
+  width: min(900px, 94vw);
+  max-height: 86vh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* 「音符信息」弹窗：按组的表格很宽，用不折行的等宽排版 + 横向滚动 */
+.modal-card.info-card {
+  width: min(1000px, 96vw);
+}
+
+.modal-card.info-card pre {
+  white-space: pre;
+  word-break: normal;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.diag-card pre {
+  flex: 1 1 auto;
+  overflow: auto;
+  margin: 0 0 14px;
+  padding: 12px;
+  background: #0d1016;
+  border: 1px solid #232a36;
+  border-radius: 8px;
+  color: #c9d3e0;
+  font: 12px/1.55 ui-monospace, Consolas, "Courier New", monospace;
+  white-space: pre-wrap;
+  word-break: break-all;
+  max-height: 62vh;
+}
+
+/* ---------- 导出弹窗 ---------- */
+.modal {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(6, 8, 12, .72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.modal[hidden] {
+  display: none;
+}
+
+.modal-card {
+  width: 340px;
+  padding: 20px 22px;
+  background: #14181f;
+  border: 1px solid #2a3140;
+  border-radius: 12px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, .65);
+}
+
+.modal-card h3 {
+  margin: 0 0 16px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.modal-card label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+  font-size: 13px;
+  color: #b7bec9;
+}
+
+.modal-card select {
+  background: #1b2029;
+  color: #e6e8ee;
+  border: 1px solid #2a3140;
+  border-radius: 7px;
+  padding: 5px 8px;
+  font-size: 13px;
+}
+
+.modal-card .tip {
+  margin: 4px 0 16px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #7c8494;
+}
+
+/* 「谱面信息」弹窗：三个上下排列的输入行 */
+.modal-card .head-field {
+  display: block;
+  margin-bottom: 10px;
+}
+
+.modal-card .head-field span {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 12px;
+  color: #b7bec9;
+}
+
+.modal-card .head-field input[type=text] {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 8px;
+  border: 1px solid #2a3140;
+  border-radius: 7px;
+  background: #1b2029;
+  color: #e6e8ee;
+  font-size: 13px;
+  font-family: inherit;
+}
+
+.modal-card .head-field input[type=text]:focus {
+  outline: none;
+  border-color: #2f81f7;
+  box-shadow: 0 0 0 2px rgba(47, 129, 247, .22);
+}
+
+/* 字幕弹窗：多行文本框 */
+.modal-card .head-field textarea {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px;
+  border: 1px solid #2a3140;
+  border-radius: 7px;
+  background: #1b2029;
+  color: #e6e8ee;
+  font-size: 13px;
+  line-height: 1.6;
+  font-family: inherit;
+  resize: vertical;
+  min-height: 120px;
+}
+
+.modal-card .head-field textarea:focus {
+  outline: none;
+  border-color: #2f81f7;
+  box-shadow: 0 0 0 2px rgba(47, 129, 247, .22);
+}
+
+.modal-card.cap-card {
+  width: 420px;
+}
+
+.modal-card .row {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* 导出视频（后台服务版）弹窗：进度条 + 结果按钮 */
+.svc-modal .modal-card {
+  width: min(94vw, 470px);
+}
+
+.svc-modal .modal-card input[type=text] {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid #39414f;
+  background: #151a22;
+  color: #e6ebf2;
+  font-size: 12px;
+}
+
+.svc-modal .modal-card input[type=text]:focus {
+  outline: none;
+  border-color: #3b82f6;
+}
+
+/* 「歌曲文件夹」这种一行文字 + 长输入框：文字不折行，输入框吃掉剩余宽度 */
+.svc-modal .modal-card > label {
+  white-space: nowrap;
+  gap: 8px;
+}
+
+.svc-modal .modal-card > label > input[type=text] {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+}
+
+.svc-bar {
+  height: 8px;
+  margin: 12px 0 8px;
+  border-radius: 5px;
+  background: #1d222b;
+  overflow: hidden;
+}
+
+.svc-bar > i {
+  display: block;
+  height: 100%;
+  width: 0;
+  border-radius: 5px;
+  background: linear-gradient(90deg, #2f81f7, #3ddc97);
+  transition: width .25s linear;
+}
+
+.svc-txt {
+  font-size: 12px;
+  line-height: 1.7;
+  color: #9aa6b6;
+  word-break: break-all;
+}
+
+.svc-txt b {
+  color: #e6ebf2;
+  font-weight: 600;
+}
+
+.svc-txt .ok {
+  color: #3ddc97;
+}
+
+.svc-txt .bad {
+  color: #ff7b72;
+}
+
+/* .btn 是 display:flex，会盖掉 [hidden] 的默认 display:none —— 这里补回来 */
+.svc-modal .row .btn[hidden] {
+  display: none !important;
+}
+.svc-modal .modal-card > label[hidden] {
+  display: none !important;
+}
+/* 就地录制时页面正在被录，弹窗里留一行提示就好 */

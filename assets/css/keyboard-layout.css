@@ -1,0 +1,375 @@
+/* keyboard-layout.css —— 页面布局：竖屏基准、左控制栏 + 右 9:16 舞台两栏、侧栏排版
+   2026-12-14 从原 keyboard-core.css 按功能拆分（原第 727-991、1136-1267 行），规则顺序不变。
+   引入顺序见 keyboard-base.css 头注释。 */
+
+/* ===== 左：控制栏  右：谱面 + 键盘 ===== */
+/* #kbMd 的唯一规则（身份 + height:100vh）在 keyboard-base.css；原三条已合并 */
+
+/* #kbMd #app 唯一规则：合并自原 base 的 #kbMd #app（2-id，flex-direction:column/height:100%
+   原本以此特异性胜出）与本文件两条无前缀 #app（行排 9:16 块被行排块全覆盖）——
+   生效值按合并前计算样式保留：column + 100% */
+#kbMd #app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  overflow: hidden;
+  box-shadow: none;
+  gap: 0;
+}
+
+/* #kbMd header 唯一规则：合并自原三条（base 身份块 / 290px 侧栏主块 / gap+padding 覆盖块） */
+#kbMd header {
+  display: flex;
+  flex-direction: column;
+  /* 竖向控制栏绝不换行：内容比视口高时只纵向滚动，
+         否则会折出第二列（按钮被挤到侧栏右边，页面出现横向滚动条） */
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 0;
+  padding: 14px 12px 18px;
+  width: 290px;
+  flex: 0 0 290px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  border-right: 1px solid #1c2029;
+  border-bottom: 1px solid #1c2029;
+  background: #0b0e13;
+}
+
+#kbMd header .hgroup {
+  width: 100%;
+}
+
+#kbMd header .btn {
+  width: 100%;
+  text-align: left;
+  height: 32px;
+  margin-bottom: 6px;
+  border-radius: 8px;
+  padding: 4px 8px;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+}
+
+/* 勾选项行高对齐（唯一规则：合并自原两条） */
+#kbMd header .chk {
+  width: 100%;
+  padding: 4px 8px;
+  height: 28px;
+  margin-bottom: 6px;
+  font-size: 13px;
+  color: #b9c3d2;
+  display: flex;
+  align-items: center;
+  gap: 0;
+  cursor: pointer;
+}
+
+/* 侧栏分区标题（合并页的「切换平台 / 操作」两区） */
+.side-label {
+  width: 100%;
+  margin: 6px 0 -1px;
+  font-size: 12px;
+  letter-spacing: .04em;
+  color: #6b7688;
+}
+
+.side-label:first-child {
+  margin-top: 0;
+}
+
+/* 平台切换：三个等宽按钮，选中的那个用平台色 */
+.plat-tabs {
+  display: flex;
+  width: 100%;
+  gap: 6px;
+}
+
+#kbMd header .plat-tabs .btn {
+  flex: 1 1 0;
+  width: auto;
+  padding: 8px 0;
+  justify-content: center;
+  text-align: center;
+  font-weight: 600;
+}
+
+.plat-tabs .btn.on[data-plat="xhs"] {
+  background: #ff2442;
+  border-color: #ff2442;
+  color: #fff;
+}
+
+.plat-tabs .btn.on[data-plat="dy"] {
+  background: #25f4ee;
+  border-color: #25f4ee;
+  color: #10231f;
+}
+
+.plat-tabs .btn.on[data-plat="ks"] {
+  background: #ff5000;
+  border-color: #ff5000;
+  color: #fff;
+}
+
+.plat-hint {
+  width: 100%;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #7d8899;
+}
+
+.side-sep {
+  width: 100%;
+  height: 1px;
+  margin: 4px 0;
+  background: #1c2029;
+}
+
+/* #kbMd #status 唯一规则：合并自原 base 身份块（color/font-size 原以 2-id 胜出）
+   与本文件两条 #status（margin-top/line-height 覆盖）——生效值按合并前计算样式保留 */
+#kbMd #status {
+  width: 100%;
+  white-space: normal;
+  line-height: 1.6;
+  margin-top: 4px;
+  font-size: 13px;
+  color: #8a92a4;
+}
+
+#kbMd header input[type=range] {
+  width: 100%;
+}
+
+/* .stage 唯一规则（合并自原三条：两栏舞台 / 9:16 固定 / 白底；
+   keyboard-player.css 的 .stage{position:relative} 与此重复，已删；
+   #kbMd .stage 铺满块在文件末尾，仍按原样覆盖本规则） */
+.stage {
+  flex: 0 0 auto;
+  /* 9:16；宽度同时受「窗口宽 − 左侧栏 292px」限制，
+         窗口不够宽时整体等比缩小，而不是顶出画面被裁掉 */
+  width: min(calc(100vh * 9 / 16), calc(100vw - 292px));
+  height: min(100vh, calc((100vw - 292px) * 16 / 9));
+  min-width: 0;
+  align-self: center;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  background: #ffffff;
+  box-shadow: 0 0 0 1px #1c2029;
+  overflow: hidden;
+  border-left: 1px solid #141922;
+  /* 底部字幕、谱面光标等绝对定位元素都以舞台为参照（否则会以窗口为参照，跑偏） */
+  position: relative;
+}
+
+.stage #bar {
+  flex: none;
+}
+
+.stage #scoreInfo {
+  flex: none;
+  /* 曲名信息不再放在舞台内，改到左侧 */
+  display: none !important;
+}
+
+/* .stage #svgWrap 唯一规则（合并自原三条 + keyboard-player.css 的 margin-top） */
+.stage #svgWrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  /* 给悬浮控制条让出顶部一条白边，谱面内容不会被按钮挡住 */
+  margin-top: 46px;
+  background: #ffffff;
+  scrollbar-width: none;
+  /* Firefox */
+  -ms-overflow-style: none;
+  /* 旧 Edge */
+}
+
+.stage #board {
+  /* 键盘高度：--kb-key-h 由引擎按「1080 宽下的琴键高」换算后写进来
+     （编辑页 540 宽就是一半，录制页 1080 宽就是原值），没设过就回退
+     keyboard-board.css 键床基座的 clamp 值 */
+  height: var(--kb-key-h, auto);
+  /* 键盘固定在舞台底部（不随剩余空间垂直居中）；--kb-lift 由引擎按
+     「键盘高度 × KB_BOARD_LIFT（默认 0.3）」设，实现整体上移、下方留白
+     （原为另一条单独的 .stage #board 规则，2026-12-15 合并到这里） */
+  margin-top: auto;
+  margin-bottom: var(--kb-lift, 0px);
+}
+
+.stage #legend {
+  flex: none;
+  /* 底部图例/提示移到左侧 */
+  display: none !important;
+}
+
+/* 竖屏不再限制整页宽度，改由右侧舞台自适应（9:16 尺寸已并入上面的 .stage 唯一规则） */
+
+.stage #svgWrap::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+  display: none;
+}
+
+/* 歌曲信息块（唯一规则：合并自原三条，末条生效值为准） */
+.side-info {
+  display: block;
+  margin: auto 0 0;
+  padding: 12px 0 0;
+  border-bottom: none;
+  border-top: 1px solid #232833;
+  color: #cfd8e6;
+  font-size: 13px;
+  line-height: 1.55;
+  word-break: break-all;
+}
+
+.side-info b {
+  display: block;
+  font-size: 15px;
+  font-weight: 600;
+  color: #eef2f8;
+  margin-bottom: 3px;
+}
+
+.side-info span {
+  display: block;
+  font-size: 12px;
+  color: #7d8899;
+}
+
+/* 底部图例/提示（唯一规则：合并自原两条） */
+.side-legend {
+  display: block;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid #1c2029;
+  color: #6f7b8d;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+/* 隐藏发声（音量 #vol 的隐藏规则在 keyboard-base.css 的 #kbMd #vol 块里） */
+#soundChk {
+  display: none !important;
+}
+
+/* ===== 勾选框：与按钮同款圆角风格 ===== */
+#kbMd header .chk input[type=checkbox] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 17px;
+  height: 17px;
+  margin: 0 8px 0 0;
+  border: 1px solid #39414f;
+  border-radius: 6px;
+  background: #151a22;
+  cursor: pointer;
+  position: relative;
+  flex: none;
+  transition: background-color .15s, border-color .15s;
+}
+
+#kbMd header .chk input[type=checkbox]:hover {
+  border-color: #4a566a;
+}
+
+#kbMd header .chk input[type=checkbox]:checked {
+  background: #2f81f7;
+  border-color: #2f81f7;
+}
+
+/* 对勾 */
+#kbMd header .chk input[type=checkbox]:checked::after {
+  content: '';
+  position: absolute;
+  left: 5px;
+  top: 1.5px;
+  width: 5px;
+  height: 9px;
+  border: solid #fff;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+/* 下拉框也统一圆角 */
+#kbMd header .chk select {
+  border-radius: 6px;
+  height: 26px;
+  padding: 0 6px;
+  border: 1px solid #39414f;
+  background: #151a22;
+  color: #c9d3e2;
+}
+
+/* ===== 铺满模式：舞台宽度铺满容器左右（谱面/键盘铺满，两侧不留黑边） =====
+   独立播放页与嵌入 mkdocs 正文均生效；谱面/键盘宽度由引擎按容器宽度重排
+   （见 boot 的 resize 脚本），窗口比例变化（9:16 / 16:9 / 3:4 / 4:3 等）自动跟随。
+   放在文件末尾以覆盖上面的 9:16 窄列规则；#kbMd 前缀保证不打到站点自身元素。 */
+#kbMd .stage {
+  flex: 1 1 auto;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  margin: 0;
+  align-self: stretch;
+  /* 舞台底色与谱面一致（白）：顶栏悬浮区/键盘下方留白不再露出深色黑框 */
+  background: #ffffff;
+  /* 铺满模式下去掉 1px 深色描边环，避免页面/正文顶边出现黑线框 */
+  box-shadow: none;
+  /* 去掉舞台左侧 1px 深色竖条（.stage 基础规则的 border-left）：
+     mkdocs 嵌入视图谱面左侧不再出现竖条；键盘自身的黑色底座不受影响 */
+  border-left: none;
+}
+
+/* ===== 播放器块占满一屏视口高：谱面与页面成为两个独立滚动区域 =====
+   #kbMd 的 height:100vh 已并入 keyboard-base.css 的 #kbMd 唯一规则；
+   谱面（#svgWrap）在舞台内部上下滚动（第二个滚动区域），
+   mkdocs 正文（document）整体上下滚动（第一个滚动区域）；顶栏 .topbar 悬浮舞台
+   顶端（见 keyboard-player.css），滚谱面时二者不动。
+   键盘 #board 用 sticky 吸在视口底：只要播放器块进入视口，键盘就始终可见；
+   sticky 需要最近的滚动容器是页面，故把 .stage/#app 的 overflow 放开（仅 #kbMd 内）。 */
+#kbMd #app,
+#kbMd .stage {
+  overflow: visible;
+}
+
+#kbMd .stage #board {
+  position: sticky;
+  bottom: 0;
+  z-index: 40;
+  /* 背景不在这里写：由 keyboard-board.css 的 .stage #board { background: #12161d } 统一控制
+     （此处若再写 background 会以 2-id 特异性覆盖掉深色键床底） */
+}
+
+/* ===== 谱面隐藏时顶栏与键盘一并隐藏（2026-12-15） =====
+   #svgWrap[hidden]（无数据/载入失败/切换数据瞬间）即页面上没有谱面；
+   此时不留顶栏 .topbar 与键盘 #board 单独悬空。
+   #kbMd 上的 score-off 类由 keyboard-md-boot.js 的 MutationObserver 切换。 */
+#kbMd.score-off .topbar,
+#kbMd.score-off #board {
+  display: none;
+}
+
+/* ===== mkdocs 嵌入谱面页：键盘底即页面底（2026-12-15） =====
+   带 #kbMd（带谱面）的页面隐藏 mkdocs 主体之后的内容：页脚与主题注入的
+   aria-hidden 占位块（内联高度、pointer-events:none，纯占滚动空间）。
+   无谱面页没有 #kbMd，:has() 条件不成立，仍正常滚到 mkdocs 底部。 */
+html:has(#kbMd) .md-footer {
+  display: none;
+}
+
+html:has(#kbMd) .md-content__inner > div[aria-hidden="true"]:not([class]) {
+  display: none;
+}
+
+/* md-typeset 给正文 article 默认 26.4px 下边距：带谱面页会留出一小段可滚空白，归零 */
+html:has(#kbMd) .md-content__inner {
+  margin-bottom: 0;
+}

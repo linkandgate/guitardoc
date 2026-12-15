@@ -1,7 +1,7 @@
-/* 嵌入版播放器的启动脚本 —— 放在 keyboard-core.js 之后加载。
+/* 嵌入版播放器的启动脚本 —— 放在播放引擎 13 个拆分件（keyboard-01-dom.js … keyboard-13-record.js）之后加载。
    页面上有 <div class="kb-md" data-song="…"> 就会自动载入数据并初始化。
 
-   这份 boot 要和 keyboard-core.js 的版本「对得上」：静态播放页（静态播放.html）里
+   这份 boot 要和引擎拆分件的版本「对得上」：静态播放页（静态播放.html）里
    由页面自己做的三件事，这里都要做，否则同一个 core 在站点页里会表现得不一样：
      1) 数据载入：KEYBOARD_DATA / data-song / ?data= / 直接拖 .js 进来；
      2) 播放器 DOM 对账：core 需要的 #bar/#barfill 等元素缺了就补上
@@ -262,14 +262,33 @@
     if (!root) return;
     hint = document.getElementById('emptyHint');
 
+    // 独立播放页判定：#kbMd 直接挂在 body 下。加类供内联 <style> 的门控规则使用
+    // （页面级 body/html 规则只在独立页生效；嵌进 mkdocs 正文时不加类，站点样式不受影响）。
+    if (root.parentNode === document.body) {
+      root.classList.add('kb-standalone');
+      document.body.classList.add('kb-standalone-page');
+      document.documentElement.classList.add('kb-standalone-page');
+    }
+
     if (!window.KeyboardPlayer) {
-      failHint('播放引擎没加载：检查 keyboard-core.js 的路径');
+      failHint('播放引擎没加载：检查 keyboard-01-dom.js … keyboard-13-record.js 的路径与顺序');
       return;
     }
     ensureUi();
     watchLayout();
 
-
+    // 谱面隐藏（#svgWrap[hidden]，无数据/载入失败/切换数据瞬间）时，给 #kbMd 加
+    // score-off 类：CSS 里顶栏 .topbar 与键盘 #board 一并 display:none，
+    // 避免没有谱面时控制区与键盘悬空；谱面恢复后自动还原。
+    var wrapEl0 = document.getElementById('svgWrap');
+    function syncScoreOff() {
+      var off = !!(wrapEl0 && wrapEl0.hidden);
+      if (root) root.classList.toggle('score-off', off);
+    }
+    if (wrapEl0) {
+      try { new MutationObserver(syncScoreOff).observe(wrapEl0, { attributes: true, attributeFilter: ['hidden'] }); } catch (e) { }
+    }
+    syncScoreOff();
 
     // 1) 页面里已经用 <script> 引了数据文件
     if (window.KEYBOARD_DATA) { boot(window.KEYBOARD_DATA, 'KEYBOARD_DATA'); }

@@ -5548,7 +5548,7 @@
     });
     refresh();
 
-    // ================= 五线谱左侧音名标注（简谱显示/隐藏都一致显示） =================
+    // ================= 五线谱音高标注：左侧线音名 + 右侧间音高（简谱显示/隐藏都一致显示） =================
     // MuseScore 导出的 SVG：.StaffLines 是五线谱的每条线（polyline），.Clef 是谱号字形。
     // 引擎把每个 system 裁剪成一个 svg（viewBox 即裁剪窗），DOM 里仍是整页内容，
     // 所以标注时要按「谱表是否落在当前 viewBox 的 y 窗口内」过滤。
@@ -5558,11 +5558,18 @@
       bass: ['G2', 'B2', 'D3', 'F3', 'A3'],     // 低音谱号：锚在底线往上第 4 条线（F 线）
       alto: ['F3', 'A3', 'C4', 'E4', 'G4']      // 中音谱号：锚在中间（第 3 条）线（C 线）
     };
+    // 间音高（带八度），数组下标 k：0=一线以下，1..4=一间..四间（线与线之间自下往上数），5=五线之上。
+    // 例：高音谱号一线(E4)与二线(G4)之间是一间 = F4；一线以下 = D4；五线(F5)之上 = G5。
+    var SPACE_NAMES = {
+      treble: ['D4', 'F4', 'A4', 'C5', 'E5', 'G5'],
+      bass: ['F2', 'A2', 'C3', 'E3', 'G3', 'B3'],
+      alto: ['E3', 'G3', 'B3', 'D4', 'F4', 'A4']
+    };
     var NS = 'http://www.w3.org/2000/svg';
-    // 音高标注画在 viewBox 左边界之外（谱面原样不动、不缩放），靠 svg 的 overflow: visible 显示在谱面左侧留白里
-    var X_NEAR = 26;   // 近列（li 为偶）音高文字右缘到谱线左端的距离
-    var X_FAR = 89;    // 远列（li 为奇）音高文字右缘到谱线左端的距离，与近列错开左右相间的两列
-    var X_TIP = 8;     // 指向线尖端（指到谱线左端处）到谱线左端的距离
+    // 音高标注画在 viewBox 左/右边界之外（谱面原样不动、不缩放），靠 svg 的 overflow: visible 显示在谱面两侧留白里
+    var X_NEAR = 26;   // 近列（li 为偶 / k 为奇）音高文字到谱线左/右端的距离
+    var X_FAR = 89;    // 远列（li 为奇 / k 为偶）音高文字到谱线左/右端的距离，与近列错开左右相间的两列
+    var X_TIP = 8;     // 指向线尖端（指到谱线左/右端处）到谱线左/右端的距离
     var FONT = 48;     // 音高字号（viewBox 单位）
     var LEADER_W = 4;  // 指向线宽（viewBox 单位，常规谱面大小下约 0.6px）
 
@@ -5586,7 +5593,8 @@
         if (!xs.length) continue;
         lines.push({
           y: (Math.min.apply(null, ys) + Math.max.apply(null, ys)) / 2,
-          x0: Math.min.apply(null, xs)
+          x0: Math.min.apply(null, xs),
+          x1: Math.max.apply(null, xs)
         });
       }
       lines.sort(function (a, b) { return a.y - b.y; });
@@ -5626,7 +5634,8 @@
       return null;
     }
 
-    // 给本 svg 内每个可见谱表的五条线加音名 <text>（幂等：已标过则跳过）
+    // 给本 svg 内每个可见谱表加音高标注（幂等：已标过则跳过）：
+    // 左侧 = 五条线的线音名，右侧 = 六个位置的间音高（一线以下、一到四间、五线之上）
     function annotateSvg(svg) {
       if (!svg || svg.hasAttribute('data-lineNames')) return;
       var vbAttr = svg.getAttribute('viewBox');
@@ -5673,6 +5682,44 @@
           lead.setAttribute('stroke', '#888');
           lead.setAttribute('stroke-width', String(LEADER_W));
           svg.appendChild(lead);
+          made++;
+        }
+
+        // ---- 右侧「间」音高标注：一线以下、一到四间、五线之上，共 6 个位置 ----
+        // 与左侧线音名同一套做法：画在 viewBox 右边界之外，靠 overflow: visible 显示在留白里。
+        // 垂直位置取「间」的正中（相邻两线 y 的中点）；一线以下 = 底线往下半间，五线之上 = 顶线往上半间。
+        // 列错位与左侧一致（自上而下近/远相间）：相邻标注永远不同列，行距=线距也不会叠字。
+        var snames = SPACE_NAMES[type];
+        var xR = 0;
+        for (var ri = 0; ri < n; ri++) if (staff[ri].x1 > xR) xR = staff[ri].x1;
+        var spacing = n > 1 ? (bot - top) / (n - 1) : 0;
+        for (var k = 0; k < 6; k++) {
+          if (!snames[k]) continue;
+          if (k === 0 || k === 5) { if (n < 2) continue; }   // 一线以下/五线之上：谱表至少要有线
+          else if (k > n - 1) continue;                      // 第 k 间夹在第 k、k+1 条线之间：两条线都要在
+          var sy;
+          if (k === 0) sy = bot + spacing / 2;               // 一线以下：底线下方半间
+          else if (k === 5) sy = top - spacing / 2;          // 五线之上：顶线上方半间
+          else sy = bot - spacing * (k - 0.5);               // 第 k 间：自下往上第 k-1、k 条线的正中
+          var near = (k % 2 === 1);                          // 一/三间、五线之上走近列 → 自上而下近/远相间
+          var tx = xR + (near ? X_NEAR : X_FAR);
+          var st = document.createElementNS(NS, 'text');
+          st.setAttribute('class', 'spaceName');
+          st.setAttribute('x', String(tx));
+          st.setAttribute('y', String(sy));
+          st.setAttribute('text-anchor', 'start');
+          st.setAttribute('dominant-baseline', 'central');
+          st.setAttribute('font-size', String(font));
+          st.setAttribute('fill', '#444');
+          st.textContent = snames[k];
+          svg.appendChild(st);
+          var slead = document.createElementNS(NS, 'polyline');
+          slead.setAttribute('class', 'spaceLeader');
+          slead.setAttribute('points', (xR + X_TIP) + ',' + sy + ' ' + (tx - 8) + ',' + sy);   // 水平指向线，不倾斜
+          slead.setAttribute('fill', 'none');
+          slead.setAttribute('stroke', '#888');
+          slead.setAttribute('stroke-width', String(LEADER_W));
+          svg.appendChild(slead);
           made++;
         }
       }

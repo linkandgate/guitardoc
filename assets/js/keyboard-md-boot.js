@@ -146,6 +146,10 @@
     if (!root || !root.parentNode) return null;
     spacer = document.createElement('div');
     spacer.setAttribute('aria-hidden', 'true');
+    // 必须带类：keyboard-layout.css 里「隐藏 mkdocs 主题注入的 aria-hidden 占位块」
+    // 的规则选择器是 div[aria-hidden="true"]:not([class])，无类的 spacer 会被连带
+    // display:none，滚动余量归零、页面滚不动（syncFit 的补偿高度也就无从生效）。
+    spacer.className = 'kb-md-spacer';
     spacer.style.cssText = 'height:0;margin:0;padding:0;border:0;background:transparent;' +
       'pointer-events:none;overflow-anchor:none';
     root.parentNode.insertBefore(spacer, root.nextSibling);
@@ -189,6 +193,46 @@
     if (bar && window.ResizeObserver) {
       try { new ResizeObserver(syncLayout).observe(bar); } catch (e) { }
     }
+  }
+
+  /* 谱面滚动边界兜底（老 iOS Safari < 16 不支持 overscroll-behavior）：
+     keyboard-layout.css 已给 #svgWrap 加 overscroll-behavior: contain，新浏览器
+     原生就能在谱面滚到顶/底时不再链式带动 mkdocs 页面；老浏览器在这里用
+     touchmove 拦截补上：谱面在自己滚动方向的边界上时 preventDefault，
+     手势到此为止，谱面只滚谱面、不碰页面滚动。支持 contain 的浏览器不挂监听。 */
+  function wireScrollContain(wrapEl) {
+    if (!wrapEl || !wrapEl.addEventListener) return;
+    var supports = false;
+    try { supports = !!(window.CSS && CSS.supports && CSS.supports('overscroll-behavior-y', 'contain')); } catch (e) { }
+    if (supports) return;
+
+    var startX = 0, startY = 0, tracking = false;
+    wrapEl.addEventListener('touchstart', function (e) {
+      var t = e.touches && e.touches[0];
+      if (!t) return;
+      startX = t.clientX; startY = t.clientY; tracking = true;
+    }, { passive: true });
+
+    wrapEl.addEventListener('touchmove', function (e) {
+      if (!tracking) return;
+      var t = e.touches && e.touches[0];
+      if (!t) return;
+      var dx = t.clientX - startX, dy = t.clientY - startY;
+      startX = t.clientX; startY = t.clientY;
+      var maxTop = Math.max(0, wrapEl.scrollHeight - wrapEl.clientHeight);
+      var maxLeft = Math.max(0, wrapEl.scrollWidth - wrapEl.clientWidth);
+      var atTop = wrapEl.scrollTop <= 0, atBot = wrapEl.scrollTop >= maxTop - 1;
+      var atLeft = wrapEl.scrollLeft <= 0, atRight = wrapEl.scrollLeft >= maxLeft - 1;
+      // 手指上滑（dy<0）且谱面已在底 / 手指下滑（dy>0）且已在顶 / 横向同理 → 边界，拦截
+      if (Math.abs(dy) >= Math.abs(dx)) {
+        if ((dy < 0 && atBot) || (dy > 0 && atTop)) e.preventDefault();
+      } else {
+        if ((dx < 0 && atRight) || (dx > 0 && atLeft)) e.preventDefault();
+      }
+    }, { passive: false });
+
+    wrapEl.addEventListener('touchend', function () { tracking = false; }, { passive: true });
+    wrapEl.addEventListener('touchcancel', function () { tracking = false; }, { passive: true });
   }
 
   // ---------- 数据载入 ----------
@@ -289,6 +333,7 @@
       try { new MutationObserver(syncScoreOff).observe(wrapEl0, { attributes: true, attributeFilter: ['hidden'] }); } catch (e) { }
     }
     syncScoreOff();
+    wireScrollContain(wrapEl0);
 
     // 1) 页面里已经用 <script> 引了数据文件
     if (window.KEYBOARD_DATA) { boot(window.KEYBOARD_DATA, 'KEYBOARD_DATA'); }

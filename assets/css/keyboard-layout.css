@@ -182,6 +182,12 @@
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
+  /* 谱面滚到顶/底边界时，触摸滚动不再链式带动外层滚动：
+     嵌进 mkdocs 正文后 #svgWrap 是独立谱面滚动区、document 是页面滚动区，
+     不加 contain 的话平板上把谱面滑到底会继续把 mkdocs 页面拽到底部。
+     老 iOS（Safari < 16 不支持 overscroll-behavior）由 keyboard-md-boot.js
+     的 touchmove 边界拦截兜底。 */
+  overscroll-behavior: contain;
   /* 给悬浮控制条让出顶部一条白边，谱面内容不会被按钮挡住 */
   margin-top: 46px;
   background: #ffffff;
@@ -372,4 +378,23 @@ html:has(#kbMd) .md-content__inner > div[aria-hidden="true"]:not([class]) {
 /* md-typeset 给正文 article 默认 26.4px 下边距：带谱面页会留出一小段可滚空白，归零 */
 html:has(#kbMd) .md-content__inner {
   margin-bottom: 0;
+}
+
+/* ===== mkdocs 左侧导航栏滚不到最底（2026-12-16） =====
+   主题 CSS（main.*.min.css）在 ≥768px 只给 .md-sidebar 写了 height:0，
+   而 .md-sidebar__scrollwrap 没有任何限高规则：导航列表矮时溢出不可见、页面看着正常；
+   一旦导航展开得比视口高（谱面页的曲目录展开），超出部分直接落在视口外，
+   侧栏自身又没有内部滚动，最底部永远滚不到。
+   这里把左栏高度约束到一屏（对齐主题 sticky 的 top:4.8rem 顶栏偏移），
+   并让 scrollwrap 恢复内部滚动，导航即可滚到最底。
+   <769px 是主题抽屉模式（fixed 侧栏 + absolute scrollwrap），不受本规则影响。
+   html 前缀把特异性提到 (0,1,1)，压过主题 (0,1,0) 的 height:0。 */
+@media screen and (min-width: 769px) {
+  html .md-sidebar--primary {
+    height: calc(100vh - 4.8rem);
+  }
+
+  html .md-sidebar--primary .md-sidebar__scrollwrap {
+    height: 100%;
+  }
 }

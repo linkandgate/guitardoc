@@ -82,7 +82,8 @@
 
 .key.black .lab {
   padding-bottom: 6px;
-  color: #b4b4b4;
+  /* 黑键音名用白色（2026-12-16 需求）：黑键底色近黑，白字才看得清 */
+  color: #ffffff;
 }
 
 .key.white.on .lab {

@@ -13,11 +13,14 @@
 }
 
 #kbMd {
-  /* 唯一规则：合并自原 base 身份块 + layout 的三条（居中死代码块 / display:block / height:100vh） */
+  /* 唯一规则：合并自原 base 身份块 + layout 的三条（居中死代码块 / display:block / height:100vh）
+     高度消费 keyboard-md-boot.js syncFit 写入的 --kb-md-fit（滚动补偿高度）：
+     嵌进 mkdocs 正文时播放器随页面滚动同步加长、顶端最多停在 sticky 顶栏下沿，
+     不再把控制条/谱面顶到顶栏上面；变量缺失（JS 未跑/独立页未量）时回退 100vh。 */
   background: #07090c;
   color: #e6e8ee;
   font: 14px/1.5 -apple-system, "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
-  height: 100vh;
+  height: var(--kb-md-fit, 100vh);
 }
 
 /* #kbMd #app 与 #kbMd header 的唯一规则在 keyboard-layout.css（布局归属） */

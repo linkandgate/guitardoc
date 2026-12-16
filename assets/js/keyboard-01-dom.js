@@ -136,8 +136,14 @@
       lab.className = 'lab';
       // 键太窄时整体隐藏；能显示时一律带音区（C4 / D4），不再退化成纯字母
       var tooNarrow = pxW < 11;
-      if (it.black || tooNarrow) {
-        if (!it.black) sawNarrow = true;
+      if (it.black) {
+        // 黑键音名：键宽太窄时省掉八度数字（blackNarrow），字号走 fBlack，
+        // 颜色在 keyboard-board.css 的 .key.black .lab 里定为白色
+        lab.textContent = blackNarrow ? NAMES[it.m % 12] : noteName(it.m);
+        lab.style.fontSize = fBlack + 'px';
+        lab.style.visibility = labelChk.checked ? 'visible' : 'hidden';
+      } else if (tooNarrow) {
+        sawNarrow = true;
         lab.textContent = '';
         lab.style.visibility = 'hidden';
       } else {

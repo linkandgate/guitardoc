@@ -145,7 +145,8 @@
     var base = 'page';
     try { base = String(location.pathname || '').split('/').pop() || 'page'; } catch (e) { }
     // 合并页（一个文件装多个平台）用 window.KB_PAGE_NS 做后缀，
-    // 各平台的 键盘位置/字幕位置/标题距顶 分开存：kb-*:<页面>|<平台>
+    // 各平台的 键盘位置/琴键高/标题距顶 分开存：kb-*:<页面>|<平台>
+    // （字幕文本是跨平台共用的，键里不带平台后缀，见 captionStoreKey）
     var ns = String(window.KB_PAGE_NS || '').trim();
     return base + (ns ? '|' + ns : '');
   }
@@ -308,7 +309,10 @@
     return (t == null) ? '' : String(t).replace(/\r\n/g, '\n');
   }
 
-  function captionStoreKey() { return 'kb-caption:' + headPageName(); }
+  // 字幕文本是跨平台共用的属性（和作品信息一样）：在任意平台上改的字幕，
+  // 切到别家平台也显示同一份，所以键里不带平台后缀。
+  // 「距底边」位置不受影响：各平台仍由自己的 KB_CAPTION_BOTTOM 控制。
+  function captionStoreKey() { return 'kb-caption:' + workPageName(); }
   function captionEl() { return document.getElementById('kbCaption'); }
 
   function applyCaptionStyle() {

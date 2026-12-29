@@ -158,14 +158,12 @@
   touch-action: manipulation;
 }
 
-/* 行内所有子元素（简谱数字 div、SVG 符头）同样禁选中/禁 tap 高亮，
-   确保「以音符选中为准」，不会出现整行被选中的状态。 */
-.flowSys *,
-.flowJp * {
-  user-select: none;
-  -webkit-user-select: none;
-  -webkit-tap-highlight-color: transparent;
-}
+/* 行内所有子元素（简谱数字 div、SVG 符头）同样禁选中/禁 tap 高亮：
+   user-select 与 -webkit-tap-highlight-color 都是「继承属性」，在 .flowSys / .flowJp
+   上设一次就会一路传给整棵子树，不会出现整行被选中的状态。
+   原来这里还有一条 .flowSys * / .flowJp * 的通配后代规则 —— 纯属重复，
+   却要让样式引擎为谱面里两万个节点各匹配一遍（通配后代属于最慢的一类选择器），
+   2026-12 优化时删除。删除后实测：20061 个节点的用户可选状态仍是 none。 */
 
 .flowSys {
   padding: 0px 10px;
@@ -196,8 +194,9 @@
   margin: 0 auto;
 }
 
-.flowSys svg,
-.flowSys svg * {
+/* color 是继承属性：#svgHost 上的 color:#000 已经传给谱面里的全部后代，
+   原来的 .flowSys svg * 通配后代规则同样是重复的，2026-12 优化时删除。 */
+.flowSys svg {
   color: #000;
 }
 

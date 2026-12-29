@@ -84,12 +84,22 @@
     return 'hsl(' + Math.round(pitchHue(m)) + ', 68%, 44%)';
   }
 
+  /* 按键高亮每帧都会问一次颜色。原来每次都现拼 hsl() 字符串 ——
+     一首曲子几百个音、每秒六十帧，字符串垃圾堆得很快。
+     这里按「配色方案 + 音高 + 声部」缓存：换配色方案时键自然不同，不用手动清缓存。 */
+  var colorCache = {};
   function colorOf(n) {
-    if (COLOR_MODE === 'octave') return octaveColor(n.midi);
-    if (COLOR_MODE === 'track') return n.trackColor || '#2f81f7';
-    if (COLOR_MODE === 'keytype') return isWhite(n.midi) ? '#2f81f7' : '#ffb86b';
-    if (COLOR_MODE === 'pitch') return pitchColor(n.midi);
-    return '#2f81f7';                               // uniform
+    var part = (n && typeof n.part === 'number') ? n.part : 0;
+    var key = COLOR_MODE + '|' + n.midi + '|' + part;
+    var c = colorCache[key];
+    if (c !== undefined) return c;
+    if (COLOR_MODE === 'octave') c = octaveColor(n.midi);
+    else if (COLOR_MODE === 'track') c = n.trackColor || '#2f81f7';
+    else if (COLOR_MODE === 'keytype') c = isWhite(n.midi) ? '#2f81f7' : '#ffb86b';
+    else if (COLOR_MODE === 'pitch') c = pitchColor(n.midi);
+    else c = '#2f81f7';                            // uniform
+    colorCache[key] = c;
+    return c;
   }
 
   // 只画 low~high（两端都落在白键上），像教学键盘那样一段一段地看
@@ -136,14 +146,8 @@
       lab.className = 'lab';
       // 键太窄时整体隐藏；能显示时一律带音区（C4 / D4），不再退化成纯字母
       var tooNarrow = pxW < 11;
-      if (it.black) {
-        // 黑键音名：键宽太窄时省掉八度数字（blackNarrow），字号走 fBlack，
-        // 颜色在 keyboard-board.css 的 .key.black .lab 里定为白色
-        lab.textContent = blackNarrow ? NAMES[it.m % 12] : noteName(it.m);
-        lab.style.fontSize = fBlack + 'px';
-        lab.style.visibility = labelChk.checked ? 'visible' : 'hidden';
-      } else if (tooNarrow) {
-        sawNarrow = true;
+      if (it.black || tooNarrow) {
+        if (!it.black) sawNarrow = true;
         lab.textContent = '';
         lab.style.visibility = 'hidden';
       } else {
@@ -159,7 +163,7 @@
     viewLow = low;
     viewHigh = high;
 
-    // 构建时键床宽度还没就绪（pxW<11 会把音名整板隐掉，嵌入页 boot 时布局未稳定就会中招）：
+    // 构建时键床宽度还没就绪（pxW<11 会把音名整板隐掉，boot 时布局未稳定就会中招）：
     // 记下来，等宽度就绪后复查一次并重建，避免音名丢失
     lastWi = wi;
     if (sawNarrow) {

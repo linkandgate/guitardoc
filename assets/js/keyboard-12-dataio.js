@@ -605,6 +605,15 @@
     };
   }
 
+  // 导出文件名：带曲名，避免同名文件被浏览器静默跳过
+  // （固定叫 song.data.js 时，第二次导出常常"没反应"：下载目录里已有同名文件，
+  //   浏览器既不覆盖也不另存为，文件就没落地）
+  function songFileName(data) {
+    var t = String((data && (data.title || data.label)) || '').replace(/\.[^.]+$/, '').trim();
+    t = t.replace(/[\\/:*?"<>|\r\n]+/g, '_').replace(/^\.+/, '').slice(0, 60).trim();
+    return (t ? t + '-' : '') + 'song.data.js';
+  }
+
   function exportSongFile(opts) {
     opts = opts || {};
     if (!notes.length) return null;
@@ -613,8 +622,9 @@
       ? 'MusicXML ' + Math.round(data.musicxml.length / 1024) + 'KB（播放器据此重建简谱）'
       : data.efData.length + ' 节(efData)';
     var js = '/* 键盘播放器数据 —— 由 歌曲生成器.html 的「导出数据 JS」生成。\n' +
-      '   用法：存到 keyboard-player.html 旁边即可（播放页默认读 song.data.js），\n' +
-      '   或者直接把本文件拖进播放页。\n' +
+      '   用法：改名成 song.data.js 放进本页所在的目录（与本页同级），\n' +
+      '   打开本页（静态播放嵌入版.html）即可播放。\n' +
+        ' KB）：改名成 song.data.js 放进本页旁边的目录，打开「静态播放嵌入版」页即可；文件名带曲名，不会和上一次互相覆盖'
       '   键盘位置/高度：改 settings.keyboardLift（上移 px）/ settings.keyboardHeight（琴键高 px），\n' +
       '   都按 1080 宽版面算；竖版才生效，横版忽略。默认值在 歌曲生成器.html 的\n' +
       '   window.KB_EXPORT_LIFT_PX / window.KB_EXPORT_KEY_H 里改。\n' +
@@ -625,7 +635,7 @@
     return {
       data: data,
       js: js,
-      name: opts.name || 'song.data.js'
+      name: opts.name || songFileName(data)
     };
   }
 
@@ -643,7 +653,7 @@
     }
     if (statusEl) {
       statusEl.textContent = '已导出 ' + out.name + '（' + Math.round(out.js.length / 1024) +
-        ' KB）：把它放到 keyboard-player.html 旁边即可；换曲子会覆盖同名文件';
+        ' KB）：改名成 song.data.js 放进项目的 数据\ 目录，打开「静态播放」页即可；文件名带曲名，不会和上一次互相覆盖';
     }
     try {
       console.log('[导出数据] ' + out.name + '  ' + Math.round(out.js.length / 1024) + ' KB' +

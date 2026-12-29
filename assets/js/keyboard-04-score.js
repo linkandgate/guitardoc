@@ -56,7 +56,7 @@
       var ms = parts[pi].getElementsByTagName('measure');
       if (ms.length > measures) measures = ms.length;
 
-      var divisions = 1, t = 0, mi;
+      var divisions = 1, t = 0, mi, lastArp = null;
       for (mi = 0; mi < ms.length; mi++) {
         var meas = ms[mi];
         var lastOnset = t;
@@ -78,13 +78,23 @@
             if (fd) t += (parseFloat(fd.textContent) || 0) / divisions;
           } else if (tag === 'note') {
             var isChord = !!node.getElementsByTagName('chord')[0];
-            var isGrace = !!node.getElementsByTagName('grace')[0];
+            var graceEl = node.getElementsByTagName('grace')[0];
+            var isGrace = !!graceEl;
             var isRest = !!node.getElementsByTagName('rest')[0];
             var durEl = node.getElementsByTagName('duration')[0];
             var dur = durEl ? (parseFloat(durEl.textContent) || 0) / divisions : 0;
 
             var onset = isChord ? lastOnset : t;
             if (!isChord) lastOnset = t;
+
+            // 琶音：<arpeggiate> 写在和弦的第一个音上，和弦的其余音跟着一起算琶音
+            var arpEl = node.getElementsByTagName('arpeggiate')[0];
+            var arp = null;
+            if (arpEl) {
+              var aDir = String(arpEl.getAttribute('direction') || 'up').toLowerCase();
+              arp = (aDir === 'down') ? 'down' : 'up';
+            }
+            if (isChord) arp = lastArp; else lastArp = arp;
 
             if (!isRest) {
               var pt = node.getElementsByTagName('pitch')[0];
@@ -112,14 +122,22 @@
                 }
                 var isTieCont = tieStop && !!tiedOpen[vk];
 
-                notes.push({
+                var rec = {
                   halfTone: midi,
                   ts: onset,
                   measure: mi,
                   part: pi,
                   grace: isGrace,
                   tie: isTieCont
-                });
+                };
+                // 倚音的有效时值（MuseScore tick，四分音符 = 480）：
+                // mscx 的 <duration> 覆盖值（如 1/32）决定倚音实际占多长
+                if (isGrace && graceEl) {
+                  var gmd = parseFloat(graceEl.getAttribute('mdur'));
+                  if (gmd > 0) rec.graceDur = gmd;
+                }
+                if (arp) rec.arp = arp;    // 琶音和弦（只有带琶音标记的音才有这个字段）
+                notes.push(rec);
 
                 if (isTieCont && !tieStart) delete tiedOpen[vk];
                 if (tieStart) tiedOpen[vk] = 1;
@@ -137,6 +155,10 @@
     notes.sort(function (a, b) {
       if (a.ts !== b.ts) return a.ts - b.ts;
       if (a.grace !== b.grace) return a.grace ? -1 : 1;
+      // 同一拍里的多个倚音：保留 MusicXML 的书写顺序。
+      // 书写顺序 = 谱面顺序 = MuseEncore 的发声顺序（组内依次弹出）；
+      // 按音高重排会把组内顺序反过来，和官方不一致，播放表也会跟谱面对齐表错位。
+      if (a.grace) { if (a.part !== b.part) return a.part - b.part; return 0; }
       return a.halfTone - b.halfTone;
     });
     return { notes: notes, measures: measures, parts: parts.length, info: readScoreInfo(root) };

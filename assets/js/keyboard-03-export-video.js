@@ -403,6 +403,101 @@
     jpHiNow = [];
   }
 
+  // 带 transform 的矩形（简谱弧线的旋转小段）→ 按旋转后的四边形画，不能用外接矩形。
+  function jpDrawRotRect(cx, el, cs, ox, oy) {
+    var tm = /matrix\(([^)]+)\)/.exec(cs.transform || '');
+    if (!tm) return false;
+    var v = tm[1].split(',').map(parseFloat);
+    if (v.length < 6 || !isFinite(v[0])) return false;
+    var a = v[0], b = v[1], c2 = v[2], d2 = v[3];
+    var w = el.offsetWidth, h = el.offsetHeight;
+    if (!(w > 0) || !(h > 0)) return false;
+    // transform-origin（默认 50% 50%）：% 按元素宽高换算，px 直接用
+    var tox = w / 2, toy = h / 2;
+    var op = String(cs.transformOrigin || '').trim().split(/\s+/);
+    if (op.length >= 2) {
+      var fx = /%$/.test(op[0]) ? parseFloat(op[0]) / 100 * w : parseFloat(op[0]);
+      var fy = /%$/.test(op[1]) ? parseFloat(op[1]) / 100 * h : parseFloat(op[1]);
+      if (isFinite(fx)) tox = fx;
+      if (isFinite(fy)) toy = fy;
+    }
+    var r = el.getBoundingClientRect();
+    var cxc = r.left - ox + r.width / 2, cyc = r.top - oy + r.height / 2;
+    // 旋转后的外接矩形中心 = 图形中心 → 反推未变换时盒原点 T = AABB中心 - M*(盒中心 - 原点)
+    var ddx = w / 2 - tox, ddy = h / 2 - toy;
+    var Tx = cxc - (a * ddx + c2 * ddy), Ty = cyc - (b * ddx + d2 * ddy);
+    function map(px3, py3) {
+      var ux = px3 - tox, uy = py3 - toy;
+      return [Tx + a * ux + c2 * uy, Ty + b * ux + d2 * uy];
+    }
+    var p0 = map(0, 0), p1 = map(w, 0), p2 = map(w, h), p3 = map(0, h);
+    cx.beginPath();
+    cx.moveTo(p0[0], p0[1]); cx.lineTo(p1[0], p1[1]);
+    cx.lineTo(p2[0], p2[1]); cx.lineTo(p3[0], p3[1]);
+    cx.closePath();
+    return true;
+  }
+
+  // 内联 SVG（简谱弧线）→ 画到 canvas。
+  // 简谱的弧线用内联 SVG 画（见 keyboard-10-jp2.js 的 jp2Arc）：
+  // html2canvas 不支持 clip-path，弧线若用 div+clip-path，导出 PDF 时会变成一块粗黑矩形；
+  // 内联 SVG 在这里按 path 自己解析绘制，弧形能正确还原。
+  function jpSvgPath(cx, d, ox, oy, k) {
+    var toks = String(d || '').match(/[a-zA-Z]|[-+]?[0-9]*\.?[0-9]+(?:[eE][-+]?[0-9]+)?/g);
+    if (!toks || toks.length < 4) return;
+    var i = 0, cmd = '', qx, qy, ex, ey;
+    cx.beginPath();
+    while (i < toks.length) {
+      var tk = toks[i];
+      if (/[a-zA-Z]/.test(tk)) {
+        cmd = tk.toUpperCase();
+        i++;
+        if (cmd === 'Z') { cx.closePath(); cmd = ''; }
+        continue;
+      }
+      if (cmd === 'M') { cx.moveTo(ox + (+toks[i]) * k, oy + (+toks[i + 1]) * k); i += 2; cmd = 'L'; }
+      else if (cmd === 'L') { cx.lineTo(ox + (+toks[i]) * k, oy + (+toks[i + 1]) * k); i += 2; }
+      else if (cmd === 'Q') {
+        qx = +toks[i]; qy = +toks[i + 1]; ex = +toks[i + 2]; ey = +toks[i + 3]; i += 4;
+        cx.quadraticCurveTo(ox + qx * k, oy + qy * k, ox + ex * k, oy + ey * k);
+      }
+      else if (cmd === 'C') {
+        var b1x = +toks[i], b1y = +toks[i + 1], b2x = +toks[i + 2], b2y = +toks[i + 3];
+        var bex = +toks[i + 4], bey = +toks[i + 5]; i += 6;
+        cx.bezierCurveTo(ox + b1x * k, oy + b1y * k, ox + b2x * k, oy + b2y * k, ox + bex * k, oy + bey * k);
+      }
+      else i++;
+    }
+  }
+
+  // 内联 SVG 元素 → 画到 canvas（弧线 path / 圆点 polygon）。
+  function jpSvgDraw(cx, el, ox, oy, boxW) {
+    var vbw = parseFloat(el.getAttribute('width')) || boxW || 0;
+    var k = (vbw > 0 && boxW > 0) ? (boxW / vbw) : 1;
+    var kids = el.children;
+    for (var i = 0; i < kids.length; i++) {
+      var kid = kids[i];
+      var kn = (kid.localName || '').toLowerCase();
+      cx.save();
+      cx.fillStyle = kid.getAttribute('fill') || '#000';
+      if (kn === 'path') {
+        jpSvgPath(cx, kid.getAttribute('d'), ox, oy, k);
+      } else if (kn === 'polygon') {
+        var pps = (kid.getAttribute('points') || '').trim().split(/\s+/);
+        cx.beginPath();
+        for (var j = 0; j < pps.length; j++) {
+          var pxy = pps[j].split(',');
+          var ppx = parseFloat(pxy[0]), ppy = parseFloat(pxy[1]);
+          if (isNaN(ppx) || isNaN(ppy)) continue;
+          if (j === 0) cx.moveTo(ox + ppx * k, oy + ppy * k); else cx.lineTo(ox + ppx * k, oy + ppy * k);
+        }
+        cx.closePath();
+      }
+      cx.fill();
+      cx.restore();
+    }
+  }
+
   function shootJianpu() {
     jpBitmaps = [];
     // 截图前先收掉所有播放高亮，否则点亮过的方块会被烤进位图（成片里一直亮着）
@@ -453,25 +548,53 @@
         if (r.width < 0.3 || r.height < 0.3) continue;
         var x = r.left - ir.left, y = r.top - ir.top;
 
+        // 内联 SVG（简谱弧线）：自己按 path/polygon 画。
+        // SVG 子元素由 <svg> 根统一处理，这里跳过，避免重复画。
+        if (el.ownerSVGElement) continue;
+        if (el.namespaceURI === 'http://www.w3.org/2000/svg') {
+          jpSvgDraw(cx, el, x, y, r.width);
+          continue;
+        }
+
         // 线条：clip-path + box-shadow 颜色
         var cp = cs.clipPath || '';
         if (cp.indexOf('polygon') === 0) {
           var pts = cp.slice(cp.indexOf('(') + 1, cp.lastIndexOf(')')).split(',');
+          // 色带上下缘对齐到「偶数设备像素」：
+          //   简谱位图是 2 倍分辨率（canvas scale(S=2)），合成到成片时又按 0.5 倍贴回去
+          //   （drawImage：位图 2w → 目标 w）。顶边若落在奇数设备像素（= 半个 CSS 像素），
+          //   缩小一半后就比别的轨偏了半个像素 —— 同样粗细的线，一条渲染成「整行黑 + 半行灰」，
+          //   另一条渲染成「半行灰 + 整行黑」，看起来就是「减时线粗细不均匀」。
+          //   对齐到偶数设备像素后，位图里每条线都是纯黑实心块，缩到成片相位完全相同。
+          var ySnap = Math.round(y * S / 2) * 2 / S;
           cx.save();
           cx.beginPath();
           for (var pi2 = 0; pi2 < pts.length; pi2++) {
             var xy = pts[pi2].trim().split(/\s+/);
-            var px2 = x + parseFloat(xy[0]) / 100 * r.width;
-            var py2 = y + parseFloat(xy[1]) / 100 * r.height;
+            // 多边形坐标两种单位都要认：% 按元素宽高换算，px 直接用。
+            var px2 = x + (String(xy[0]).indexOf('%') >= 0 ? parseFloat(xy[0]) / 100 * r.width : parseFloat(xy[0]));
+            var py2 = ySnap + (String(xy[1]).indexOf('%') >= 0 ? parseFloat(xy[1]) / 100 * r.height : parseFloat(xy[1]));
             if (pi2 === 0) cx.moveTo(px2, py2); else cx.lineTo(px2, py2);
           }
           cx.closePath();
           cx.clip();
           var cm = /rgba?\([^)]+\)|#[0-9a-f]{3,6}/i.exec(cs.boxShadow || '');
           cx.fillStyle = cm ? cm[0] : '#000000';
-          cx.fillRect(x, y, r.width, r.height);
+          cx.fillRect(x, ySnap, r.width, r.height);
           cx.restore();
           continue;
+        }
+
+        // 旋转过的普通矩形（简谱弧线的小段）：按 transform 后的四边形画
+        if (cs.transform && cs.transform !== 'none') {
+          var bgT = cs.backgroundColor || '';
+          if (bgT && bgT !== 'rgba(0, 0, 0, 0)' && bgT !== 'transparent') {
+            if (jpDrawRotRect(cx, el, cs, ir.left, ir.top)) {
+              cx.fillStyle = bgT;
+              cx.fill();
+              continue;
+            }
+          }
         }
 
         // 文字

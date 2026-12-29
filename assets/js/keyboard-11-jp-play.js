@@ -696,6 +696,27 @@
   // 现在把「每行该停在哪」算成一条时间轴，提前一点开始缓动：快到下一行时慢慢往上滚，
   // 到下一行的第一个音正好滚到位。第一行不动（保持 scrollTop=0），最后一行之后也不动。
   var scPlanCache = null;
+  // 布局「脏」标记：只有谱面重建 / 视口尺寸变了才需要重算滚动时间轴。
+  // 以前每帧都要读 wrap.clientHeight / wrap.scrollHeight 来拼缓存 key ——
+  // 这两个属性一读就强制浏览器同步重排（谱面是好几页大 SVG，代价不小）。
+  // 现在改成「脏标记 + 兜底复查」：平时一帧都不读布局属性，每 0.25 秒才复查一次。
+  var scPlanDirty = true;
+  var scPlanCheckedAt = 0;
+  var SC_PLAN_RECHECK_MS = 250;
+  var scRO = null, scROWrap = null;
+
+  // 视口尺寸变了（窗口缩放、隐藏简谱等）→ 滚动时间轴作废
+  function scObserveWrap() {
+    var w = wrapEl();
+    if (!w || w === scROWrap) return;
+    try {
+      if (typeof ResizeObserver !== 'function') return;
+      if (!scRO) scRO = new ResizeObserver(function () { scPlanDirty = true; });
+      if (scROWrap) { try { scRO.unobserve(scROWrap); } catch (eU) { } }
+      scRO.observe(w);
+      scROWrap = w;
+    } catch (e) { }
+  }
 
   function scPairBox(b) {
     if (!b || !b.el) return null;
@@ -731,9 +752,16 @@
     if (!flowReady || !blocks.length || !GROUPS || !GROUPS.list) return null;
     var wrap = wrapEl();
     if (!wrap) return null;
+    var now = (window.performance && window.performance.now) ? window.performance.now() : (+new Date());
+    if (!scPlanDirty && scPlanCache) {
+      // 平时直接用缓存：不碰任何布局属性，避免每帧强制重排
+      if (now - scPlanCheckedAt < SC_PLAN_RECHECK_MS) return scPlanCache.plan;
+      scPlanCheckedAt = now;
+      scObserveWrap();
+    }
     var key = blocks.length + '|' + (wrap.clientHeight || 0) + '|' +
       (wrap.scrollHeight || 0) + '|' + Math.round((total || 0) * 10);
-    if (scPlanCache && scPlanCache.key === key) return scPlanCache.plan;
+    if (scPlanCache && scPlanCache.key === key) { scPlanDirty = false; scPlanCheckedAt = now; return scPlanCache.plan; }
 
     var tb = [], bt = [], i, gi, k, b;
     for (i = 0; i < blocks.length; i++) { tb.push(-1); bt.push([]); }
@@ -774,6 +802,8 @@
       plan[i].s0 = st;
     }
     scPlanCache = { key: key, plan: plan };
+    scPlanDirty = false;
+    scPlanCheckedAt = now;
     return plan;
   }
 
@@ -793,21 +823,49 @@
     return cur.y + (nxt.y - cur.y) * e;
   }
 
+  /* 谱面滚动跟随。
+     原来每帧都读 scrollTop / scrollHeight / clientHeight —— 读这三个属性会强制浏览器
+     同步重算布局，等于每帧把整页布局重做一遍（谱面是好几页大 SVG，代价不小）。
+     现在改成：自己记住上次写下去的 scrollTop；超出范围的值浏览器自己会夹到合法位置，
+     不用再读 scrollHeight/clientHeight；只有跟上次写的不一样才真的写。
+     用户手动滚过谱面（滚轮/触摸/拖动/方向键）就把这个记号作废 ——
+     否则自动跟随会以为「已经在那儿了」而不再动。 */
+  var scLastY = -1;
+
   function applyScrollAt(t) {
     if (HORIZ) return;              // 横版镜头由 horizFollow 按 scrollLeft 跟随
     var wrap = wrapEl();
     if (!wrap) return;
     var y = scrollYAt(t);
     if (y == null) return;
-    var max = Math.max(0, wrap.scrollHeight - wrap.clientHeight);
-    y = Math.max(0, Math.min(max, y));
-    if (Math.abs(y - (wrap.scrollTop || 0)) < 0.5) return;
+    if (y < 0) y = 0;
+    if (Math.abs(y - scLastY) < 0.5) return;
     try { wrap.style.scrollBehavior = 'auto'; } catch (e) { }
-    wrap.scrollTop = y;
+    wrap.scrollTop = y;             // 超界的值浏览器自己夹到 [0, 最大可滚]
+    scLastY = y;
   }
 
+  // 用户手动滚谱面时，作废「上次写下去的 scrollTop」这个记号
+  (function () {
+    var mark = function (e) {
+      var wrap = wrapEl();
+      if (!wrap) return;
+      try { if (wrap.contains(e.target)) { scLastY = -1; hCamCur = -1; } } catch (e2) { }
+    };
+    var opt = { passive: true, capture: true };
+    try {
+      document.addEventListener('wheel', mark, opt);
+      document.addEventListener('touchmove', mark, opt);
+      document.addEventListener('pointerdown', mark, opt);
+      document.addEventListener('keydown', mark, opt);
+    } catch (e3) { }
+  })();
+
   // 版面/缩放变了就重算（块数、视口高、内容高任一变化都算）
-  function resetScrollPlan() { scPlanCache = null; }
+  function resetScrollPlan() {
+    scPlanCache = null; scPlanDirty = true; scPlanCheckedAt = 0; scLastY = -1;
+    hCamCur = -1;          // 谱面重建：横版镜头重置过 scrollLeft，记号作废（下一帧重新读真值）
+  }
 
   // MIDI 音符下标 → SVG 音符下标
   // 有 MusicXML：走对齐表，对不上的音符就不显示（免得框乱跳）
@@ -842,21 +900,27 @@
   // 换到下一行（下一列）时目标改成「整列居中」，并用更慢的缓动滑过去；
   // 行内跟随时则贴着播放框走，看起来就是从左往右平滑滚动。
   var hCamRaf = 0, hCamTgt = 0, hCamSlow = 0, hCamCol = null;
+  // 自己记的 scrollLeft：读 wrap.scrollLeft 会强制同步重排，动画期间每一帧都读太贵。
+  // 每次换目标时读一次真实值校准（见 hCamTo），动画中只用自己的记号；用户手动滚过就作废。
+  var hCamCur = -1;
   function hCamStep() {
     var wrap = wrapEl();
     if (!wrap) { hCamRaf = 0; return; }
-    var cur = wrap.scrollLeft || 0;
+    var cur = (hCamCur >= 0) ? hCamCur : (wrap.scrollLeft || 0);
     var d = hCamTgt - cur;
     var ad = Math.abs(d);
     if (ad < 0.7) {
       wrap.scrollLeft = hCamTgt;
+      hCamCur = hCamTgt;
       hCamRaf = 0;
       return;
     }
     // 离得远（换行）时限速，约 720px/秒，慢慢滑过去；离得近时按比例收敛
     var maxStep = hCamSlow ? 6 : 26;
     var step = Math.min(ad, Math.max(1.2, ad * 0.22), maxStep);
-    wrap.scrollLeft = cur + (d > 0 ? step : -step);
+    var next = cur + (d > 0 ? step : -step);
+    wrap.scrollLeft = next;
+    hCamCur = next;
     hCamRaf = requestAnimationFrame(hCamStep);
   }
   function hCamTo(target, slow) {
@@ -866,18 +930,23 @@
     if (target < 0) target = 0;
     if (target > max) target = max;
     hCamTgt = target;
+    // 换目标时读一次真实 scrollLeft 校准（每组一次，代价可忽略），之后动画只用自己的记号
+    var curSL = wrap.scrollLeft || 0;
+    hCamCur = curSL;
     // 距离远就按「慢速换行」走，不管调用方怎么说，避免一屏一屏地跳过去
-    hCamSlow = (slow || Math.abs(target - (wrap.scrollLeft || 0)) > 150) ? 1 : 0;
+    hCamSlow = (slow || Math.abs(target - curSL) > 150) ? 1 : 0;
     // 录制页（rec-mode）逐帧抓画面，rAF 跟不上：直接到位，画面才不会一直停在开头
     if (document.body && document.body.classList && document.body.classList.contains('rec-mode')) {
       if (hCamRaf) { try { cancelAnimationFrame(hCamRaf); } catch (eC0) { } hCamRaf = 0; }
       wrap.scrollLeft = target;
+      hCamCur = target;
       return;
     }
     // 手动跳很远（比如从第 1 小节直接跳到第 30 小节）就不要慢慢滑了，直接到位
-    if (Math.abs(target - (wrap.scrollLeft || 0)) > (wrap.clientWidth || 0) * 1.6) {
+    if (Math.abs(target - curSL) > (wrap.clientWidth || 0) * 1.6) {
       if (hCamRaf) { try { cancelAnimationFrame(hCamRaf); } catch (eC) { } hCamRaf = 0; }
       wrap.scrollLeft = target;
+      hCamCur = target;
       return;
     }
     if (!hCamRaf) hCamRaf = requestAnimationFrame(hCamStep);

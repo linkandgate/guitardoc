@@ -77,6 +77,8 @@
     var lab = keyEl.querySelector('.lab');
     if (!lab) return null;
     var lcs = stgCss(lab);
+    // 键上音名被隐藏（「音名」复选框关掉）时不进成片：键上不再出现音名
+    if (lcs && (lcs.visibility || 'visible') === 'hidden') return null;
     var lw = lab.offsetWidth, lh = lab.offsetHeight;
     if (!lcs || !lw || !lh) return null;
     var lfs = parseFloat(lcs.fontSize) || 12;
@@ -182,6 +184,39 @@
       }
     }
 
+    // 4b) 音高行（键盘上方一行音名，仅带 #pitchRow 的页面有）：量一遍每个键的横向中心
+    //     和字号/颜色；播放时按 cur 把正在响的音名画到键盘上方（见 stgDrawPitchRow）。
+    var prEl0 = document.getElementById('pitchRow');
+    if (prEl0 && prEl0.children.length) {
+      var prcs = stgCss(prEl0);
+      var items0 = [];
+      var sps0 = prEl0.querySelectorAll('.pr');
+      for (var i0 = 0; i0 < sps0.length; i0++) {
+        var m0 = parseInt(sps0[i0].getAttribute('data-midi'), 10);
+        if (!(m0 === m0)) continue;
+        var spR0 = sps0[i0].getBoundingClientRect();
+        items0.push({ m: m0, cx: spR0.left + spR0.width / 2 - sb.left });
+      }
+      if (items0.length && prcs) {
+        // 页面音高行视觉 10px（不随 --kb-ui-scale 放大；浏览器最小字号抬到 12 时页面用
+        // --pr-scale 缩回 10，画布文字不受最小字号限制）；录制舞台是 2 倍版面，
+        // 这里按 10 × 舞台宽/540 取字号，视频里才和键面文字成比例
+        // 成片里音高行比页面放大 1.4 倍并加粗（页面保持 10px 常规体不动）：
+        // 字号仍按 10 × 舞台宽/540 的比例体系换算，只是基数 10→14
+        var prFs0 = 14 * (sb.w > 0 ? sb.w / 540 : 1);
+        // 颜色取 .pr 自己的计算颜色，不能取 #pitchRow 的：行本身没设 color，继承下来
+        // 是页面主题的浅灰（rgb(230,232,238)），画到纸面上等于没画；页面 .pr 是深紫
+        var prOneCs = sps0.length ? stgCss(sps0[0]) : null;
+        var prFam = (prOneCs && prOneCs.fontFamily) || (prcs && prcs.fontFamily) || STG_FONT;
+        scene.pitchRow = {
+          font: '700 ' + prFs0.toFixed(1) + 'px ' + prFam,
+          color: (prOneCs && prOneCs.color) || prcs.color || '#3a2b3f',
+          size: prFs0,
+          items: items0
+        };
+      }
+    }
+
     // 5) 键盘：每个键按实测矩形画（左右位置、黑白、音名都照抄页面）
     //    注意：按下的键会被 transform 下压 1~4px，用 getBoundingClientRect 量会把这段位移
     //    也算进去（重测时正好有键按着 → 整块键盘上下抖 1~4px）。所以这里改成读 offset*（布局盒，
@@ -196,6 +231,10 @@
         : stgBox(keyEl);
       if (!kb || !kb.w || !kb.h) continue;
       var lab = keyEl.querySelector('.lab');
+      if (lab) {   // 音名被隐藏时不量、不进成片（与 stgLabLocal 同一规则）
+        var labCsH = stgCss(lab);
+        if (labCsH && (labCsH.visibility || 'visible') === 'hidden') lab = null;
+      }
       var lb = null;
       if (lab && kr) {
         var lw = lab.offsetWidth, lh = lab.offsetHeight;
@@ -770,15 +809,16 @@
   }
 
   // 黑键床影（按下时平移 z=8，绝对 z=0.4，盖住白键床缝）
+  // 几何与页面 CSS .sk 同步：上边只伸出 8px（页面以前 top:-35%，按下时黑键上方会露出一大块黑框）
   function kbADrawSk(c, kb, kk, e) {
     var w = kk.w, h = kk.h, zoff = 12 - 4 * e;
     var cw = w - 4, ch = h - 2;
-    var left = 2 - 0.25 * cw, top = 2 - 0.35 * ch;
+    var left = 2 - 0.25 * cw, top = 2 - 8;
     var o = kbAProj(kb, kk.x + left, kk.y + top, zoff - 7.6);
     c.save();
     c.globalAlpha = Math.max(0, Math.min(1, e));
     c.transform(kb.xx, kb.yx, kb.xy, kb.yy, o.x, o.y);
-    stgRound(c, 0, 0, cw * 1.5, ch * 1.45, 4, 4);
+    stgRound(c, 0, 0, cw * 1.5, ch * 1.10 + 8, 4, 4);
     c.fillStyle = '#241a28';
     c.fill();
     c.restore();
@@ -974,6 +1014,26 @@
     c.restore();
   }
 
+  // 音高行：键盘上方的音名，只画正在响的（cur 里有才画），时机与音符一致
+  var PR_NAMES = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
+  function prNoteName(m) { return PR_NAMES[m % 12] + (Math.floor(m / 12) - 1); }
+  function stgDrawPitchRow(c, scene, cur) {
+    var pr = scene && scene.pitchRow;
+    if (!pr || !pr.items || !pr.items.length || !scene.board) return;
+    var fs = pr.size || 12;
+    var boxH = Math.max(8, Math.round(fs * 1.25));
+    var y = scene.board.y - 4 - boxH;   // 贴在键盘底板上沿上方，和页面行位置一致
+    var wBox = fs * 3;
+    for (var i = 0; i < pr.items.length; i++) {
+      var it = pr.items[i];
+      if (!cur || !cur[it.m]) continue;
+      stgDrawText(c, {
+        x: it.cx - wBox / 2, y: y, w: wBox, h: boxH,
+        font: pr.font, color: pr.color, size: fs, lh: boxH, nowrap: true
+      }, prNoteName(it.m));
+    }
+  }
+
   function stgRenderFrame(c, scene, t, cur, curColor) {
     var k = scene.k || 1;
     c.setTransform(1, 0, 0, 1, 0, 0);
@@ -1015,6 +1075,7 @@
       c.fillRect(bdb.x, bdb.y + bdb.bdTop, bdb.w, Math.max(0, bdb.h - bdb.bdTop));
     }
     stgDrawKeys(c, scene, t, cur || {}, curColor || {});
+    stgDrawPitchRow(c, scene, cur || {});
     if (scene.caption && scene.caption.text) stgDrawText(c, scene.caption, scene.caption.text);
 
     c.restore();
@@ -1283,9 +1344,7 @@
       lastStart[n.midi] = n.time;
       active.push(n);
       recentOn.push(n);
-      try { hitScore(visPtr - 1, n, t); } catch (eSc) { }
     }
-    try { expireScore(t); } catch (eEx) { }
     for (i = active.length - 1; i >= 0; i--) {
       if (t >= active[i].time + active[i].dur) active.splice(i, 1);
     }

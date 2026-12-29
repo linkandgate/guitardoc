@@ -29,17 +29,9 @@
   // 滚动只认框自己的像素位置，不做任何单位换算
   var scoreScrollLock = 0;
   // ---------------- 播放时高亮 ----------------
-  function hitScore() {
-    /* 已移除 OSMD 高亮 */
-  }
-
-  function expireScore() {
-    /* 已移除 OSMD */
-  }
-
-  function clearScoreHi() {
-    /* 已移除 OSMD */
-  }
+  // 原来这里挂着 OSMD 时代的 hitScore() / expireScore() / clearScoreHi() 三个空壳
+  // （OSMD 去掉后里面就没内容了）。真正的高亮在 keyboard-11-jp-play.js 的
+  // paintSvgAt() / jpHiReset() 里，这三个壳连同调用点一并删掉。
 
   // 让正在弹的音符保持在可视区内（长曲子需要滚动）。
   // OSMD 的坐标是它自己的单位，换算失败就算了，绝不能影响播放。
@@ -123,7 +115,7 @@
   // 页面导入的谱面存一份，导出视频时由录制页（同源）直接读这份快照，
   // 不再依赖服务端到 F:\钢琴曲谱 里按曲名猜目录。
   var KBF_DB = 'kb-import', KBF_ST = 'files';
-  var KBF_KEEP = /\.(mid|midi|xml|musicxml|svg|js|json|txt)$/i;
+  var KBF_KEEP = /\.(mid|midi|xml|musicxml|mscz|svg|js|json|txt)$/i;
   var KBF_MAX_FILES = 400, KBF_MAX_BYTES = 80 * 1024 * 1024;
 
   function kbfDb() {
@@ -728,22 +720,53 @@
 
   // 拖放（演示页用来导入 .mid/.musicxml/.svg/简谱 js；
   // 播放页设了 window.KB_NO_IMPORT，整段跳过，只认页面自己处理的「数据 js」）
-  ['dragenter', 'dragover'].forEach(function (ev) {
-    if (window.KB_NO_IMPORT) return;
-    document.addEventListener(ev, function (e) {
+  //
+  // 拖放指示框（虚线框）的显隐 —— 三手保证「释放文件后一定收掉」：
+  //   .mscz 导入（keyboard-14-mscz.js）在 capture 阶段拦 drop 并 stopImmediatePropagation()，
+  //   那个事件到不了 bubble 阶段 → 原本放在 bubble 阶段的清除逻辑收不到，
+  //   结果就是「释放文件后虚线框留在页面上」。现在：
+  //     ① 四个监听全部用 capture 阶段（本文件脚本顺序在 14 之前 → 抢在它前面跑）；
+  //     ② 拖放深度计数：在子元素之间来回移动不会误收（原来会在子元素间闪一下）；
+  //     ③ dragover 停了（释放 / 拖出窗口 / 浏览器吞掉 drop）→ 定时自动收，作为兜底；
+  //     ④ 暴露 window.KB_DRAGBOX.off()，14-mscz 拦下 drop 时主动调用。
+  //   嵌入版：虚线框画在播放器根节点 .kb-md 上（没有才退回 body）——与原来的站点化行为一致。
+  var dragDepth = 0, dragBoxTimer = 0;
+  function dragBoxEl() { return document.querySelector('.kb-md') || document.body; }
+  function dragBoxOn() {
+    var el = dragBoxEl();
+    el.style.outline = '2px dashed #2f81f7';
+    el.style.outlineOffset = '-6px';
+    clearTimeout(dragBoxTimer);
+    // 兜底：dragover 停了就收掉（释放文件后浏览器有时不再派发 drop/dragleave）
+    dragBoxTimer = setTimeout(dragBoxOff, 800);
+  }
+  function dragBoxOff() {
+    clearTimeout(dragBoxTimer);
+    dragBoxTimer = 0;
+    dragBoxEl().style.outline = 'none';
+  }
+  try { window.KB_DRAGBOX = { on: dragBoxOn, off: dragBoxOff }; } catch (eDB) { }
+  if (!window.KB_NO_IMPORT) {
+    document.addEventListener('dragenter', function (e) {
       e.preventDefault();
-      var dragBox = document.querySelector('.kb-md') || document.body;
-      dragBox.style.outline = '2px dashed #2f81f7';
-      dragBox.style.outlineOffset = '-6px';
-    });
-  });
-  ['dragleave', 'drop'].forEach(function (ev) {
-    if (window.KB_NO_IMPORT) return;
-    document.addEventListener(ev, function (e) {
+      dragDepth++;
+      dragBoxOn();
+    }, true);
+    document.addEventListener('dragover', function (e) {
       e.preventDefault();
-      (document.querySelector('.kb-md') || document.body).style.outline = 'none';
-    });
-  });
+      dragBoxOn();
+    }, true);
+    document.addEventListener('dragleave', function (e) {
+      e.preventDefault();
+      dragDepth = Math.max(0, dragDepth - 1);
+      if (dragDepth <= 0) dragBoxOff();
+    }, true);
+    document.addEventListener('drop', function (e) {
+      e.preventDefault();
+      dragDepth = 0;
+      dragBoxOff();
+    }, true);
+  }
   document.addEventListener('drop', function (e) {
     if (window.KB_NO_IMPORT) return;
     if (!e.dataTransfer) return;

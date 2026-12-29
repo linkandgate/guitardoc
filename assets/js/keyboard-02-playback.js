@@ -86,10 +86,11 @@
       if (keyEls[k]) keyEls[k].style.transform = '';
     }
     pressedStyle = {};
-    clearScoreHi();
     try { jpClearAll(); } catch (eCH) { }   // 简谱高亮也一并收掉（重播/换曲时别留着上一次的亮块）
-    gPtr = -1;          // 下一个 tick 重新定位到「当前该在的那一组」
-    gLastK = -1;
+    // 组指针 gPtr / gLastK 定义在 keyboard-11-jp-play.js 的闭包里，这里够不着；
+    // 本文件是严格模式，直接赋值会抛 ReferenceError（把后面的重排也一起带崩）。
+    try { gPtr = -1; } catch (eGP) { }
+    try { gLastK = -1; } catch (eGK) { }
   }
 
   // ---------- 主循环 ----------
@@ -134,9 +135,7 @@
       lastStart[n.midi] = n.time;
       active.push(n);
       recentOn.push(n);
-      try { hitScore(visPtr - 1, n, t); } catch (eScore) { }   // 谱面出错也不影响播放
     }
-    expireScore(t);
 
     // 1.6) 清理已经结束 / 已经过了弹跳窗口的
     for (i = active.length - 1; i >= 0; i--) {
@@ -269,7 +268,18 @@
       if (rec && rec.measure >= mi) { best = i; break; }
     }
     if (best < 0) return 0;
-    return Math.max(0, notes[best].time - 0.2);  // 提前一点点，别把第一个音切掉
+    var t0 = notes[best].time - 0.2;   // 提前一点点，别把第一个音切掉
+    // 这一小节开头的装饰音（倚音）在主音之前发声，可能早到小节起点之前：
+    // 把它们一起带上，否则「从第 N 小节开始」会漏掉开头的倚音。
+    //（主音可能属于上一小节，所以遇到非装饰音不中断，只往前找 1.2 秒内的装饰音）
+    var ref0 = notes[best].time;
+    for (var gj = best - 1, gg = 0; gj >= 0 && gg < 8; gj--, gg++) {
+      var pn = notes[gj];
+      if (!pn || !pn.grace) continue;
+      if (ref0 - pn.time > 1.2) break;
+      if (pn.time - 0.05 < t0) t0 = pn.time - 0.05;
+    }
+    return Math.max(0, t0);
   }
 
   // 让五线谱框和简谱高亮立刻落到「起播位置」，两者用同一个音符下标

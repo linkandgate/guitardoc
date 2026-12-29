@@ -300,6 +300,21 @@
     return s;
   }
 
+  // 依次试多个数据文件路径，第一个加载成功的就用。
+  // mkdocs 的目录式页面（.../note/）里 data-song="song.data.js" 会解析到 note/song.data.js，
+  // 而数据文件实际放在曲名目录里 → 还得再试一次上一级目录（../song.data.js）。
+  function loadFirst(list, done) {
+    var i = 0;
+    function next(ok) {
+      if (ok) { done(true, list[i - 1] || list[0]); return; }
+      i++;
+      if (i >= list.length) { done(false, ''); return; }
+      loadScript(list[i], next);
+    }
+    if (!list.length) { done(false, ''); return; }
+    loadScript(list[0], next);
+  }
+
   // ---------- 启动 ----------
   function start() {
     root = document.querySelector('.kb-md');
@@ -344,9 +359,31 @@
         var q = new URLSearchParams(location.search).get('data');
         if (q) src = q;
       } catch (e2) { }
-      loadScript(src, function (ok) {
-        if (!ok) { failHint('数据文件加载失败：' + src); return; }
-        if (!boot(window.KEYBOARD_DATA, src)) failHint('没能从 ' + src + ' 读到数据');
+      // 候选路径：页面给的相对路径 → 上一级目录的同名文件
+      // mkdocs 的目录式页面（.../note/）里，data-song="song.data.js" 相对当前目录会解析成
+      // .../note/song.data.js —— 那个文件不存在（数据文件和 .md 同目录，在上一级），
+      // 于是先白等一个 404，再回退到上一级才加载成功。
+      // 所以目录式 URL（path 以 / 结尾）且页面没写明目录时，先试上一级，404 就没了。
+      // 页面里写明了目录的（../song.data.js、data/x.js）按作者写的来，顺序不动。
+      var cands = [src];
+      try {
+        if (src.charAt(0) !== '/' && !/^[a-z]+:/i.test(src)) {
+          var cName = src.replace(/^.*\//, '');
+          var cDir = location.pathname.replace(/[^/]*$/, '');
+          var cUp = cDir.replace(/[^/]+\/$/, '');
+          if (cUp && cUp !== cDir) {
+            var cUpPath = cUp + cName;
+            // './song.data.js' 里的 './' 只是"当前目录"，不算写明了目录；
+            // 只有 '../x'、'data/x' 这种真带目录的才按作者写的顺序来。
+            var bare = src.replace(/^\.\//, '');
+            if (bare.indexOf('/') < 0 && /\/$/.test(location.pathname)) cands = [cUpPath, src];
+            else cands.push(cUpPath);
+          }
+        }
+      } catch (e3) { }
+      loadFirst(cands, function (ok, used) {
+        if (!ok) { failHint('数据文件加载失败：' + cands.join(' / ')); return; }
+        if (!boot(window.KEYBOARD_DATA, used)) failHint('没能从 ' + used + ' 读到数据');
       });
     }
   }

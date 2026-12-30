@@ -49,7 +49,22 @@
   var SYNTH_REL = BASE_REL + 'muse-encore-viewer/spessasynth-DcRuasn2.js';
   var PROC_REL = BASE_REL + 'muse-encore-viewer/spessasynth_processor.min-C_PheX60.js';
   var WORKER_REL = BASE_REL + 'muse-encore-viewer/spessasynthworker-B-jimFox.js';
-  var FONT_REL = BASE_REL + 'muse-encore-viewer/sound/MS Basic.sf3';
+  /* 音色文件（MS Basic）的取法，按优先级：
+     1. 页面里设 window.KB_SF_URL → 直接用这个地址（绝对 URL 原样交给 fetch：
+        跨域时对方服务器要发 Access-Control-Allow-Origin，否则浏览器拒绝读取，
+        音源加载失败并自动回退到引擎振荡器；相对路径按页面所在目录解析）；
+     2. 没设 → 用下面这个外链默认地址：
+        jsDelivr 上的 @codename/jean-sounds —— 它是同一个 MS Basic 音色（MuseScore 的
+        share/sound/MS Basic.sf3，MIT 许可）按乐器组切分后的「钢琴组」文件，
+        8.8 MB vs 整包 51 MB，小 6 倍；jsDelivr 带 CORS 头、走全球 CDN + 不可变缓存，
+        所以跨域可用、加载快得多（原来整包 51 MB 走 GitHub Pages 公网传输，慢到不能忍）。
+        想换别的音色组（电钢琴 0.27 MB / 颤音琴 0.11 MB …）或换回整包，改这一行即可。
+     3. 想用本地随站点发布的那份（离线可用、但慢）：
+        设 window.KB_SF_URL = '/assets/muse-encore-viewer/sound/MS Basic.sf3'。 */
+  var SF_URL_DEFAULT = 'https://cdn.jsdelivr.net/npm/@codename/jean-sounds@1.0.0/grand-piano.917fd8452785.sf3';
+  var FONT_REL = (typeof window.KB_SF_URL === 'string' && window.KB_SF_URL)
+    ? window.KB_SF_URL
+    : SF_URL_DEFAULT;
 
   var synth = null;          // SpessaSynthesizer 实例
   var ready = false;         // 音源已就绪

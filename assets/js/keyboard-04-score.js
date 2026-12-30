@@ -9,14 +9,13 @@
   //   3) 按音高序列和 MIDI 对齐，播放时用 GraphicalNote.setColor() 逐个点亮
   var scoreWrap = document.getElementById('scoreWrap');
   var scoreEl = document.getElementById('score');
-  var xmlInput = ui('xmlFile');   // 播放页没有这个控件，用空元素顶替
 
   var NOTE_ON_COLOR = '#d92b25';   // 正在弹
   var NOTE_OFF_COLOR = '#1c1c1c';   // 常态
 
   var osmdBusy = false;
   var score = null;         // { title, notes:[{gn, halfTone, ts}], measureCount, staffCount }
-  var scoreMap = null;      // MIDI 音符下标 → score.notes 下标
+  var scoreMap = null;      // 播放音符下标 → score.notes 下标（谱面定位/简谱高亮都用它）
   var scoreTime = null;     // score.notes 下标 → 真正发声的时刻（秒，琶音各音不同）
   var scoreOn = [];         // 正在高亮的 { gn, until }
   var alignInfo = null;     // 对齐统计

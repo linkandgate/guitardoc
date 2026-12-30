@@ -1642,7 +1642,7 @@
       return Math.round(liftTarget(h));
     },
     nudgeBoardLift: nudgeBoardLift,
-    // 外部把歌曲文件发过来时用：files = File[]（.mid/.xml/.svg/简谱 .js 混合也行）
+    // 外部把歌曲文件发过来时用：files = File[]（只认 .mscz）
     // 录制页走这里：不再覆盖页面已经记住的快照
     loadFiles: function (files) { return loadImportedFiles(files, { snapshot: false }); },
     // 页面记住的导入文件（IndexedDB 快照）：录制页据此加载同一批谱面

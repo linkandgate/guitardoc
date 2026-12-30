@@ -37,73 +37,13 @@
   // OSMD 的坐标是它自己的单位，换算失败就算了，绝不能影响播放。
   var scoreScrollLock = 0;
   var scrollBadY = 0;     // 坐标明显不合理时累计次数，太多就彻底关掉自动滚动
-  // ---------------- 读文件 ----------------
-  function loadScoreFromText(text, name) {
-    statusEl.textContent = '正在解析 MusicXML…';
-
-    scoreMeta = null;
-    try { scoreMeta = parseCredits(text); } catch (e) { }
-
-    var res = null;
-    try { res = parseMusicXML(text); } catch (e2) { res = null; }
-    if (!res || !res.notes.length) {
-      statusEl.textContent = 'MusicXML 解析失败（文件不是有效的 MusicXML？）';
-      return;
-    }
-
-    score = {
-      notes: res.notes,
-      title: (scoreMeta && scoreMeta.title) || stripFileExt(name) || '',
-      measures: res.measures,
-      parts: res.parts,
-      info: res.info || null
-    };
-
-    // jp2：保留原始 MusicXML 文本，供新简谱渲染器做富解析（音高/时值/装饰音/连音/多连音）。
-    try { jp2Prepare(text); } catch (eJp) { }
-
-    try {
-      console.log('[MusicXML] 音符 ' + res.notes.length +
-        '，小节 ' + res.measures + '，声部 ' + res.parts +
-        '（已取代 OSMD 解析）');
-      if (svgFlat.length) {
-        console.log('[对齐] SVG 音符 ' + svgFlat.length + ' vs MusicXML ' + res.notes.length +
-          (svgFlat.length === res.notes.length ? '  ✅ 数量一致' : '  ⚠️ 数量不一致，按比例映射'));
-      }
-    } catch (e3) { }
-
-    alignScoreToMidi();
-    renderScoreInfo();
-    try { renderScoreHead(); } catch (eH) { }
-    updateStatus();
-    try { refreshMeasureOptions(); } catch (e6) { }
-    // SVG 已就位时，XML 一到就重建流程，让 jp2 简谱立刻取代 efData。
-    if (pendingPages.length) {
-      try { waitFonts(function () { try { buildFlow(); } catch (eB) { } }); } catch (eW) { }
-    }
-  }
-
-  function readXMLFile(f) {
-    // 自研解析器只吃文本，所以这里必须先把文件读成字符串。
-    // （OSMD 已移除，压缩包 .mxl 不再支持，请直接导入 .musicxml / .xml）
-    if (!f) return;
-    statusEl.textContent = '正在读取五线谱…';
-    var fr = new FileReader();
-    fr.onload = function () { loadScoreFromText(String(fr.result || ''), f.name); };
-    fr.onerror = function () { statusEl.textContent = '读取五线谱失败'; };
-    fr.readAsText(f);
-  }
-
-  function isXMLName(n) { return /\.(xml|musicxml|mxl)$/i.test(n); }
-
-  // ---------------- 批量导入：文件夹 / 多文件自动识别 ----------------
+  // ---------------- 读文件（只认 .mscz）----------------
+  // 本项目只识别 MuseScore 的 .mscz 文件；
+  // .mid / .musicxml / .svg / 简谱 .js 的识别与解析逻辑已全部移除。
   function fileKind(name) {
     var m = /\.([a-z0-9]+)\s*$/i.exec(String(name || ''));
     var ext = m ? m[1].toLowerCase() : '';
-    if (ext === 'mid' || ext === 'midi') return 'midi';
-    if (ext === 'musicxml' || ext === 'xml') return 'xml';
-    if (ext === 'js') return 'jp';
-    if (ext === 'svg') return 'svg';
+    if (ext === 'mscz') return 'mscz';
     return '';
   }
 
@@ -115,7 +55,7 @@
   // 页面导入的谱面存一份，导出视频时由录制页（同源）直接读这份快照，
   // 不再依赖服务端到 F:\钢琴曲谱 里按曲名猜目录。
   var KBF_DB = 'kb-import', KBF_ST = 'files';
-  var KBF_KEEP = /\.(mid|midi|xml|musicxml|mscz|svg|js|json|txt)$/i;
+  var KBF_KEEP = /\.mscz$/i;
   var KBF_MAX_FILES = 400, KBF_MAX_BYTES = 80 * 1024 * 1024;
 
   function kbfDb() {
@@ -326,96 +266,32 @@
     for (var e2 = 0; e2 < needEntry.length; e2++) fileFromEntry(needEntry[e2], one);
   }
 
-  // 执行一段简谱数据脚本（window.efData = [...]）
-  function loadJpText(txt, name) {
-    txt = String(txt || '').replace(/document\.title\s*=\s*("[^"]*"|'[^']*')\s*;?/g, '');
-    try {
-      (new Function(txt))();
-    } catch (err) {
-      if (statusEl) statusEl.textContent = '简谱数据执行失败：' + (err && err.message ? err.message : err);
-      return false;
-    }
-    var n = (window.efData && window.efData.length) || 0;
-    if (!n) {
-      if (statusEl) statusEl.textContent = '该文件里没有 efData';
-      return false;
-    }
-    var lines = 0;
-    for (var i = 0; i < window.efData.length; i++) {
-      if (/^musicLine--/.test(String(window.efData[i].label || ''))) lines++;
-    }
-    if (statusEl) statusEl.textContent = '已载入简谱 ' + n + ' 节 / ' + lines + ' 行' +
-      (name ? '（' + name + '）' : '');
-    if (pendingPages.length) buildFlow();
-    return true;
-  }
 
-  function readJpFile(f) {
-    if (!f) return;
-    var fr = new FileReader();
-    fr.onload = function () { loadJpText(String(fr.result || ''), f.name); };
-    fr.onerror = function () { if (statusEl) statusEl.textContent = '读取简谱数据失败'; };
-    fr.readAsText(f);
-  }
-
-  // 一组 .js 里挑出简谱数据：先看文本里有没有 efData，避免执行无关脚本
-  function tryJpFiles(list, idx, done) {
-    if (!list || idx >= list.length) { if (done) done(false); return; }
-    var f = list[idx];
-    var fr = new FileReader();
-    fr.onload = function () {
-      var txt = String(fr.result || '');
-      if (txt.indexOf('efData') < 0) { tryJpFiles(list, idx + 1, done); return; }
-      loadJpText(txt, f.name);
-      if (done) done(true);
-    };
-    fr.onerror = function () { tryJpFiles(list, idx + 1, done); };
-    fr.readAsText(f);
-  }
-
-  // 一批文件按扩展名自动分派：SVG → 简谱 → MusicXML → MIDI
+  // 一批文件只认 .mscz：交给 .mscz 导入器处理
   function loadImportedFiles(files, opts) {
     if (!files || !files.length) return 0;
     // 记住这批文件（IndexedDB 快照）：导出视频时录制页直接从这里取，不再靠服务端猜磁盘目录
     if (!opts || opts.snapshot !== false) kbfSave(files);
-    var svgs = [], jps = [], mids = [], xmls = [], other = 0, i;
+    var msczs = [], i;
     for (i = 0; i < files.length; i++) {
-      var kind = fileKind(files[i].name);
-      if (kind === 'svg') svgs.push(files[i]);
-      else if (kind === 'jp') jps.push(files[i]);
-      else if (kind === 'midi') mids.push(files[i]);
-      else if (kind === 'xml') xmls.push(files[i]);
-      else other++;
+      if (fileKind(files[i].name) === 'mscz') msczs.push(files[i]);
     }
-    function byPath(a, b) {
-      return relPathOf(a).localeCompare(relPathOf(b), undefined, { numeric: true });
-    }
-    svgs.sort(byPath); jps.sort(byPath); mids.sort(byPath); xmls.sort(byPath);
-
-    var found = [];
-    if (svgs.length) found.push(svgs.length + ' 个 SVG');
-    if (jps.length) found.push(jps.length + ' 个 JS');
-    if (xmls.length) found.push('MusicXML');
-    if (mids.length) found.push('MIDI');
-    if (!found.length) {
-      if (statusEl) statusEl.textContent = '没识别到可用的文件（要 .svg / .js / .mid / .musicxml）';
+    if (!msczs.length) {
+      if (statusEl) statusEl.textContent = '没识别到可用的文件（只认 .mscz）';
       return 0;
     }
     try {
-      console.log('[导入] 共 ' + files.length + ' 个文件，识别到 ' + found.join(' + ') +
-        (other ? ('，忽略 ' + other + ' 个其它文件') : '') +
-        (xmls.length > 1 ? ('，MusicXML 取第 1 个') : '') +
-        (mids.length > 1 ? ('，MIDI 取第 1 个') : ''));
+      console.log('[导入] 共 ' + files.length + ' 个文件，识别到 ' + msczs.length + ' 个 .mscz');
     } catch (e) { }
-    if (statusEl) statusEl.textContent = '识别到 ' + found.join(' + ') + '，开始载入…';
-
-    if (svgs.length) readSvgFiles(svgs);
-    if (jps.length) tryJpFiles(jps, 0, function (ok) {
-      if (!ok) { try { console.warn('[导入] 没有找到含 efData 的简谱 JS'); } catch (e) { } }
-    });
-    if (xmls.length) readXMLFile(xmls[0]);
-    if (mids.length) readFile(mids[0]);
-    return found.length;
+    if (statusEl) statusEl.textContent = '识别到 ' + msczs.length + ' 个 .mscz，开始载入…';
+    if (window.KB_MSCZ && typeof window.KB_MSCZ.importFile === 'function') {
+      try { window.KB_MSCZ.importFile(msczs[0]); } catch (e2) {
+        if (statusEl) statusEl.textContent = '读取 .mscz 失败：' + (e2 && e2.message ? e2.message : e2);
+      }
+    } else if (statusEl) {
+      statusEl.textContent = '这个页面没有 .mscz 导入能力（keyboard-14-mscz.js 没加载）';
+    }
+    return msczs.length;
   }
 
   function importFromDataTransfer(dt) {
@@ -425,14 +301,10 @@
       collectDropFiles(dt, function (files, dirCount) {
         if (!files.length) {
           if (statusEl) {
-            if (dirCount && location.protocol === 'file:') {
-              // file:// 页面拿不到拖入文件夹里的文件内容（浏览器限制），引导用按钮
-              statusEl.textContent = '本地页面（file://）读不到拖入文件夹里的文件：请点「导入文件夹」，' +
-                '或把文件夹里的文件全选一起拖进来';
-            } else if (dirCount) {
-              statusEl.textContent = '文件夹里没读到可用的文件（可能为空或没有 .svg/.js/.mid/.musicxml）';
+            if (dirCount) {
+              statusEl.textContent = '文件夹里没读到 .mscz 文件';
             } else {
-              statusEl.textContent = '没读到文件：拖入文件夹或 .svg/.js/.mid/.musicxml 试试';
+              statusEl.textContent = '没读到文件：拖入 .mscz 试试';
             }
           }
           return;
@@ -459,10 +331,10 @@
   }
 
   function updateStatus() {
-    if (!curLabel) { statusEl.textContent = '拖入 .mid 与 MusicXML 开始'; return; }
+    if (!curLabel) { statusEl.textContent = '导入 .mscz 开始'; return; }
     var s = curLabel + ' · ' + notes.length + ' 个音符 · ' + fmt(total) +
       ' · 键区 ' + noteName(viewLow) + '–' + noteName(viewHigh);
-    // 谱面对齐情况：对不上说明这份 MIDI 和这份谱不是同一首，或者调性不同
+    // 谱面对齐情况：对不上说明这份谱面和这些音符不是同一首，或者调性不同
     if (score && alignInfo) {
       var pct = alignInfo.total ? Math.round(alignInfo.matched / alignInfo.total * 100) : 0;
       s += ' · 谱面对齐 ' + alignInfo.matched + '/' + alignInfo.total + '（' + pct + '%）';
@@ -505,9 +377,9 @@
 
     curLegend = legend || [];
     refreshLegend();
-
-    // 有了 MIDI，就能把谱面和音符对起来了
+    // 谱面音符与播放音符对齐：简谱高亮、谱面定位、装饰音都靠这张表
     if (score) { alignScoreToMidi(); updateStatus(); }
+
     groupsDirty();                       // 曲目换了，音符组要重建
     try { refreshMeasureOptions(); } catch (e7) { }
   }
@@ -547,88 +419,23 @@
   function legendHint() {
     var t = window.KB_LEGEND_HINT;
     if (typeof t === 'string' && t) return t;
-    return '空格键 = 播放/暂停 · 拖入文件夹或 .mid/.musicxml/.svg/简谱 .js 自动识别';
+    return '空格键 = 播放/暂停 · 拖入文件夹或';
   }
 
   function renderLegend(items) {
-    legendEl.innerHTML = items.map(function (it) {
+    // 页面可以只留操作提示、去掉配色色块：引入本文件前设 window.KB_LEGEND_NO_SWATCH = 1。
+    var swatches = window.KB_LEGEND_NO_SWATCH ? '' : items.map(function (it) {
       var cnt = it.count ? ' <b>' + it.count + '</b>' : '';
       return '<span class="lg"><i style="background:' + it.color + '"></i>' +
         esc(it.name) + cnt + '</span>';
-    }).join('') + '<span class="hint">' + esc(legendHint()) + '</span>';
+    }).join('');
+    legendEl.innerHTML = swatches + '<span class="hint">' + esc(legendHint()) + '</span>';
   }
 
   function esc(s) {
     return String(s).replace(/[&<>"]/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
     });
-  }
-
-  var PALETTE = ['#2f81f7', '#ffb86b', '#7ee787', '#d2a8ff', '#ff7b72', '#79c0ff'];
-
-  function parseMidi(buf, name) {
-    var lib = window.Midi;
-    var Ctor = lib && (lib.Midi || lib);
-    if (!Ctor) {
-      statusEl.textContent = 'MIDI 解析库没加载成功，请检查网络后刷新';
-      return;
-    }
-    var midi = new Ctor(buf);
-    var all = [], legend = [];
-
-    // MIDI 头里的速度 / 拍号 / 调号，给顶部「谱面信息」兜底
-    try {
-      var hdr = midi.header || {};
-      var tp = hdr.tempos && hdr.tempos[0];
-      var ts = hdr.timeSignatures && hdr.timeSignatures[0];
-      var ks = hdr.keySignatures && hdr.keySignatures[0];
-      midiInfo = {
-        tempo: tp ? Math.round(tp.bpm) : 0,
-        beats: (ts && ts.timeSignature && ts.timeSignature[0]) || 0,
-        beatType: (ts && ts.timeSignature && ts.timeSignature[1]) || 0,
-        key: ks ? String(ks.key || '') : ''
-      };
-    } catch (eH) { midiInfo = { tempo: 0, beats: 0, beatType: 0, key: '' }; }
-
-    midi.tracks.forEach(function (tr, idx) {
-      if (tr.channel === 9) return;                  // 跳过打击乐
-      if (!tr.notes || !tr.notes.length) return;
-      var color = PALETTE[legend.length % PALETTE.length];
-      legend.push({
-        name: tr.name || ('轨道 ' + (idx + 1)),
-        color: color,
-        count: tr.notes.length
-      });
-      tr.notes.forEach(function (n) {
-        all.push({
-          midi: n.midi,
-          time: n.time,
-          dur: Math.max(0.06, n.duration),
-          vel: n.velocity,
-          trackColor: color
-        });
-      });
-    });
-
-    if (!all.length) {
-      statusEl.textContent = '这个文件里没有可显示的音符';
-      return;
-    }
-    setNotes(all, name, legend);
-    try { renderScoreHead(); } catch (eH2) { }
-  }
-
-  function readFile(file) {
-    var reader = new FileReader();
-    reader.onload = function () {
-      try {
-        parseMidi(reader.result, file.name);
-      } catch (e) {
-        statusEl.textContent = '解析失败：' + (e && e.message ? e.message : e);
-      }
-    };
-    reader.onerror = function () { statusEl.textContent = '读取文件失败'; };
-    reader.readAsArrayBuffer(file);
   }
 
   // ---------- 事件 ----------
@@ -638,17 +445,6 @@
     startMeasSel.addEventListener('change', function () { try { applyStartMeasure(); } catch (e) { } });
   }
 
-  fileInput.addEventListener('change', function (e) {
-    var f = e.target.files && e.target.files[0];
-    if (f) readFile(f);
-    e.target.value = '';           // 允许重复选择同一个文件
-  });
-
-  xmlInput.addEventListener('change', function (e) {
-    var f = e.target.files && e.target.files[0];
-    if (f) readXMLFile(f);
-    e.target.value = '';
-  });
 
   volInput.addEventListener('input', function () {
     if (master) master.gain.value = (volInput.value / 100) * 0.9;
@@ -718,7 +514,7 @@
     }
   });
 
-  // 拖放（演示页用来导入 .mid/.musicxml/.svg/简谱 js；
+  // 拖放（只认 .mscz；
   // 播放页设了 window.KB_NO_IMPORT，整段跳过，只认页面自己处理的「数据 js」）
   //
   // 拖放指示框（虚线框）的显隐 —— 三手保证「释放文件后一定收掉」：

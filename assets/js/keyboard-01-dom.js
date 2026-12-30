@@ -33,7 +33,6 @@
   }
 
   var keysRoot = ui('keys');
-  var fileInput = ui('file');
   var playBtn = ui('playBtn');
   var restartBtn = ui('restartBtn');
   var soundChk = ui('soundChk', { checked: true });

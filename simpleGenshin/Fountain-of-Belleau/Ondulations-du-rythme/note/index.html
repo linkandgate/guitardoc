@@ -5471,7 +5471,7 @@
       <div class="topbar">
         <button class="btn primary" id="playBtn" disabled>播放</button>
         <button class="btn" id="restartBtn" disabled>重播</button>
-        <button class="btn" id="jpToggleBtn" title="切换简谱显示：五线谱+简谱 / 仅五线谱">隐藏简谱</button>
+        <button class="btn" id="jpToggleBtn" title="当前仅五线谱，点击显示五线谱+简谱">显示简谱</button>
         <label class="chk" id="startMeasRow" title="从指定小节开始播放（需要数据里带 MusicXML 谱面）">从第
           <select id="startMeas" disabled>
             <option value="1">1</option>
@@ -5486,7 +5486,9 @@
         <span>把导出的数据 <code>.js</code> 拖到本页，或改名为 <code>song.data.js</code> 放在本页旁边</span>
       </div>
       <section id="svgWrap" hidden>
-        <div id="svgHost"></div>
+        <!-- 默认隐藏简谱：宿主上直接挂 hide-jp（与按钮的 hide-jp 类同一套开关）
+              引擎重排、重建 .flowJp 后状态依然生效；点「显示简谱」即可打开。 -->
+        <div id="svgHost" class="hide-jp"></div>
       </section>
       <main id="board">
         <div id="keys"></div>

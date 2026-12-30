@@ -147,6 +147,8 @@
     var src = document.getElementById('scoreInfo');
     var header = document.querySelector('header');
     if (!src || !header) return;
+    // 页面可以不要这块镜像：引入本文件前设 window.KB_SIDE_INFO_OFF = 1。
+    if (window.KB_SIDE_INFO_OFF) return;
     var dst = document.createElement('div');
     dst.id = 'sideInfo';
     dst.className = 'side-info';
@@ -781,9 +783,9 @@
       };
     } else {
       score = null;
-    }
     scoreMap = null;
     alignInfo = null;
+    }
 
     // 3) 五线谱页
     pendingPages = [];

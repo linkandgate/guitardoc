@@ -1619,50 +1619,7 @@
     });
   })();
 
-  function readSvgFiles(files) {
-    if (!files || !files.length) return;
-    var host = hostEl();
-    if (!host) return;
-    var wrap = wrapEl();
-    if (wrap) wrap.hidden = false;
-    if (statusEl) statusEl.textContent = '正在读取 ' + files.length + ' 个 SVG…';
-
-    var list = Array.prototype.slice.call(files);
-    list.sort(function (a, b) { return relPathOf(a).localeCompare(relPathOf(b), undefined, { numeric: true }); });
-
-    pendingPages = [];
-    // 先收齐再统一交给 buildFlow，避免批量导入时画出「只加载了一半」的中间态
-    var pagesTmp = [];
-    var pending = list.length;
-    list.forEach(function (f, idx) {
-      var fr = new FileReader();
-      fr.onload = function () {
-        var pg = parseSvgDoc(String(fr.result || ''));
-        if (pg) { pg.idx = idx; pg.name = f.name; pagesTmp.push(pg); }
-        else { try { console.warn('[SVG] 解析失败:', f.name); } catch (e) { } }
-        if (--pending === 0) finish();
-      };
-      fr.onerror = function () { if (--pending === 0) finish(); };
-      fr.readAsText(f);
-    });
-
-    function finish() {
-      pagesTmp.sort(function (a, b) { return a.idx - b.idx; });
-      pendingPages = pagesTmp;
-      if (fontsReady) buildFlow();
-      else waitFonts(function () { buildFlow(); });
-    }
-  }
-
   (function wireSvg() {
-    var inp = document.getElementById('svgFile');
-    if (inp) {
-      inp.addEventListener('change', function (e) {
-        var fs = e.target.files;
-        if (fs && fs.length) readSvgFiles(fs);
-        e.target.value = '';
-      });
-    }
     var sel = document.getElementById('flowScaleSel');
     if (sel) {
       flowZoom = parseFloat(sel.value) || 0.55;
@@ -1672,17 +1629,6 @@
       });
     }
     injectFonts();
-  })();
-
-  // 运行时导入另一首歌的简谱数据（.js，内容是 window.efData = [...]）
-  (function wireJpFile() {
-    var inp = document.getElementById('jpFile');
-    if (!inp) return;
-    inp.addEventListener('change', function (e) {
-      var f = e.target.files && e.target.files[0];
-      if (f) readJpFile(f);
-      e.target.value = '';
-    });
   })();
 
   // 导入文件夹：webkitdirectory 选中目录里的所有文件，走和拖放同一套识别

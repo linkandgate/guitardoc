@@ -5461,299 +5461,404 @@
       overflow: hidden;
     }
 </style>
-
 <div class="kb-md" id="kbMd" data-song="song.data.js">
-  <div id="app">
-    <div class="stage">
-      <div id="bar">
-        <div id="barfill"></div>
+    <div id="app">
+      <div class="stage">
+        <div id="bar">
+          <div id="barfill"></div>
+        </div>
+        <div class="topbar">
+          <!-- 左胶囊：播放控制 -->
+          <div class="tb-pill">
+            <button class="btn primary" id="playBtn" disabled>播放</button>
+            <button class="btn" id="restartBtn" disabled>重播</button>
+            <button class="btn" id="jpToggleBtn" title="当前仅五线谱，点击显示五线谱+简谱">显示简谱</button>
+            <label class="chk" id="startMeasRow" title="从指定小节开始播放（需要数据里带 MusicXML 谱面）">从第
+              <select id="startMeas" disabled>
+                <option value="1">1</option>
+              </select>
+              小节
+            </label>
+            <span id="time">0:00 / 0:00</span>
+          </div>
+          <!-- 右胶囊：自动滚动谱面（滚动/停止 + 每秒滚多少 px） -->
+          <div class="tb-pill tb-scroll">
+            <button class="btn" id="scrollBtn" title="自动滚动谱面（开始滚动会先暂停播放）">滚动</button>
+            <div class="spd" title="每秒滚动的像素数（点左右按钮增减，滚动中可随时改）">
+              <button class="sbtn" id="scrollMinus" title="减少（每次 5 px/秒，按住连续减少）">−</button>
+              <span class="spd-val" id="scrollPxVal">60</span>
+              <button class="sbtn" id="scrollPlus" title="增加（每次 5 px/秒，按住连续增加）">+</button>
+            </div>
+            <span class="spd-unit">px/秒</span>
+          </div>
+        </div>
+        <div id="emptyHint" class="empty-hint">
+          <b>还没有载入数据</b>
+          <span>把导出的数据 <code>.js</code> 拖到本页，或改名为 <code>song.data.js</code> 放在本页旁边</span>
+        </div>
+        <section id="svgWrap" hidden>
+          <!-- 默认隐藏简谱：宿主上直接挂 hide-jp（与按钮的 hide-jp 类同一套开关）
+               引擎重排、重建 .flowJp 后状态依然生效；点「显示简谱」即可打开。 -->
+          <div id="svgHost" class="hide-jp"></div>
+        </section>
+        <main id="board">
+          <div id="keys"></div>
+        </main>
       </div>
-      <div class="topbar">
-        <button class="btn primary" id="playBtn" disabled>播放</button>
-        <button class="btn" id="restartBtn" disabled>重播</button>
-        <button class="btn" id="jpToggleBtn" title="当前仅五线谱，点击显示五线谱+简谱">显示简谱</button>
-        <label class="chk" id="startMeasRow" title="从指定小节开始播放（需要数据里带 MusicXML 谱面）">从第
-          <select id="startMeas" disabled>
-            <option value="1">1</option>
-          </select>
-          小节
-        </label>
-        <label class="chk" title="88 键 / 跟随曲子音域"><input type="checkbox" id="fullChk"> 88 键</label>
-        <span id="time">0:00 / 0:00</span>
-      </div>
-      <div id="emptyHint" class="empty-hint">
-        <b>还没有载入数据</b>
-        <span>把导出的数据 <code>.js</code> 拖到本页，或改名为 <code>song.data.js</code> 放在本页旁边</span>
-      </div>
-      <section id="svgWrap" hidden>
-        <!-- 默认隐藏简谱：宿主上直接挂 hide-jp（与按钮的 hide-jp 类同一套开关）
-              引擎重排、重建 .flowJp 后状态依然生效；点「显示简谱」即可打开。 -->
-        <div id="svgHost" class="hide-jp"></div>
-      </section>
-      <main id="board">
-        <div id="keys"></div>
-      </main>
     </div>
   </div>
-</div>
 <script>
-  // ================= 简谱显示开关 + 五线谱音名标注（与 页面\静态播放.html 一致） =================
-  (function () {
-    var btn = document.getElementById('jpToggleBtn');
-    var host = document.getElementById('svgHost');
-    if (!btn || !host) return;
-    function refresh() {
-      var hidden = host.classList.contains('hide-jp');
-      btn.textContent = hidden ? '显示简谱' : '隐藏简谱';
-      btn.title = hidden ? '当前仅五线谱，点击显示五线谱+简谱' : '当前五线谱+简谱，点击隐藏简谱';
-    }
-    btn.addEventListener('click', function () {
-      host.classList.toggle('hide-jp');
+    // ================= 简谱显示开关 + 五线谱音名标注（与 页面\静态播放.html 一致） =================
+    (function () {
+      var btn = document.getElementById('jpToggleBtn');
+      var host = document.getElementById('svgHost');
+      if (!btn || !host) return;
+      function refresh() {
+        var hidden = host.classList.contains('hide-jp');
+        btn.textContent = hidden ? '显示简谱' : '隐藏简谱';
+        btn.title = hidden ? '当前仅五线谱，点击显示五线谱+简谱' : '当前五线谱+简谱，点击隐藏简谱';
+      }
+      btn.addEventListener('click', function () {
+        host.classList.toggle('hide-jp');
+        refresh();
+      });
       refresh();
-    });
-    refresh();
 
-    // ================= 五线谱音高标注：左侧线音名 + 右侧间音高（简谱显示/隐藏都一致显示） =================
-    // MuseScore 导出的 SVG：.StaffLines 是五线谱的每条线（polyline），.Clef 是谱号字形。
-    // 引擎把每个 system 裁剪成一个 svg（viewBox 即裁剪窗），DOM 里仍是整页内容，
-    // 所以标注时要按「谱表是否落在当前 viewBox 的 y 窗口内」过滤。
-    // 五条线的音高（带八度），底线 → 顶线（调号不改变音名）：
-    var LINE_NAMES = {
-      treble: ['E4', 'G4', 'B4', 'D5', 'F5'],   // 高音谱号：锚在底线往上第 2 条线（G 线）
-      bass: ['G2', 'B2', 'D3', 'F3', 'A3'],     // 低音谱号：锚在底线往上第 4 条线（F 线）
-      alto: ['F3', 'A3', 'C4', 'E4', 'G4']      // 中音谱号：锚在中间（第 3 条）线（C 线）
-    };
-    // 间音高（带八度），数组下标 k：0=一线以下，1..4=一间..四间（线与线之间自下往上数），5=五线之上。
-    // 例：高音谱号一线(E4)与二线(G4)之间是一间 = F4；一线以下 = D4；五线(F5)之上 = G5。
-    var SPACE_NAMES = {
-      treble: ['D4', 'F4', 'A4', 'C5', 'E5', 'G5'],
-      bass: ['F2', 'A2', 'C3', 'E3', 'G3', 'B3'],
-      alto: ['E3', 'G3', 'B3', 'D4', 'F4', 'A4']
-    };
-    var NS = 'http://www.w3.org/2000/svg';
-    // 音高标注画在 viewBox 左/右边界之外（谱面原样不动、不缩放），靠 svg 的 overflow: visible 显示在谱面两侧留白里
-    var X_NEAR = 26;   // 近列（li 为偶 / k 为奇）音高文字到谱线左/右端的距离
-    var X_FAR = 89;    // 远列（li 为奇 / k 为偶）音高文字到谱线左/右端的距离，与近列错开左右相间的两列
-    var X_TIP = 8;     // 指向线尖端（指到谱线左/右端处）到谱线左/右端的距离
-    var FONT = 48;     // 音高字号（viewBox 单位）
-    var LEADER_W = 4;  // 指向线宽（viewBox 单位，常规谱面大小下约 0.6px）
+      // ================= 五线谱音高标注：左侧线音名 + 右侧间音高（简谱显示/隐藏都一致显示） =================
+      // MuseScore 导出的 SVG：.StaffLines 是五线谱的每条线（polyline），.Clef 是谱号字形。
+      // 引擎把每个 system 裁剪成一个 svg（viewBox 即裁剪窗），DOM 里仍是整页内容，
+      // 所以标注时要按「谱表是否落在当前 viewBox 的 y 窗口内」过滤。
+      // 五条线的音高（带八度），底线 → 顶线（调号不改变音名）：
+      var LINE_NAMES = {
+        treble: ['E4', 'G4', 'B4', 'D5', 'F5'],   // 高音谱号：锚在底线往上第 2 条线（G 线）
+        bass: ['G2', 'B2', 'D3', 'F3', 'A3'],     // 低音谱号：锚在底线往上第 4 条线（F 线）
+        alto: ['F3', 'A3', 'C4', 'E4', 'G4']      // 中音谱号：锚在中间（第 3 条）线（C 线）
+      };
+      // 间音高（带八度），数组下标 k：0=一线以下，1..4=一间..四间（线与线之间自下往上数），5=五线之上。
+      // 例：高音谱号一线(E4)与二线(G4)之间是一间 = F4；一线以下 = D4；五线(F5)之上 = G5。
+      var SPACE_NAMES = {
+        treble: ['D4', 'F4', 'A4', 'C5', 'E5', 'G5'],
+        bass: ['F2', 'A2', 'C3', 'E3', 'G3', 'B3'],
+        alto: ['E3', 'G3', 'B3', 'D4', 'F4', 'A4']
+      };
+      var NS = 'http://www.w3.org/2000/svg';
+      // 音高标注画在 viewBox 左/右边界之外（谱面原样不动、不缩放），靠 svg 的 overflow: visible 显示在谱面两侧留白里
+      var X_NEAR = 26;   // 近列（li 为偶 / k 为奇）音高文字到谱线左/右端的距离
+      var X_FAR = 89;    // 远列（li 为奇 / k 为偶）音高文字到谱线左/右端的距离，与近列错开左右相间的两列
+      var X_TIP = 8;     // 指向线尖端（指到谱线左/右端处）到谱线左/右端的距离
+      var FONT = 48;     // 音高字号（viewBox 单位）
+      var LEADER_W = 4;  // 指向线宽（viewBox 单位，常规谱面大小下约 0.6px）
 
 
-    function num(v) { var n = parseFloat(v); return isFinite(n) ? n : null; }
+      function num(v) { var n = parseFloat(v); return isFinite(n) ? n : null; }
 
-    // 把 StaffLines 按 y 分组为谱表（与引擎同规则：相邻线间距 > 40 断为新谱表）
-    // 按 y 去重后分组：MuseScore 导出的 SVG 会把一条谱线横向切成多段（同一个 y 出现多次），
-    // 不去重的话一条谱线会被当成多条线 → 线距被算小 → 谱号判定失效 → 音高标注全部画不出来。
-    // 这里先按 y 去重（容差 1），同一 y 的各段合并成一条线（x 范围取并集）。
-    function collectStaves(svg) {
-      var pls = svg.querySelectorAll('.StaffLines');
-      var lines = [], i, j;
-      for (i = 0; i < pls.length; i++) {
-        var pts = (pls[i].getAttribute('points') || '').trim().split(/\s+/);
-        var xs = [], ys = [];
-        for (j = 0; j < pts.length; j++) {
-          var xy = pts[j].split(',');
-          if (xy.length < 2) continue;
-          var px = num(xy[0]), py = num(xy[1]);
-          if (px === null || py === null) continue;
-          xs.push(px); ys.push(py);
+      // 把 StaffLines 按 y 分组为谱表（与引擎同规则：相邻线间距 > 40 断为新谱表）
+      // 按 y 去重后分组：MuseScore 导出的 SVG 会把一条谱线横向切成多段（同一个 y 出现多次），
+      // 不去重的话一条谱线会被当成多条线 → 线距被算小 → 谱号判定失效 → 音高标注全部画不出来。
+      // 这里先按 y 去重（容差 1），同一 y 的各段合并成一条线（x 范围取并集）。
+      function collectStaves(svg) {
+        var pls = svg.querySelectorAll('.StaffLines');
+        var lines = [], i, j;
+        for (i = 0; i < pls.length; i++) {
+          var pts = (pls[i].getAttribute('points') || '').trim().split(/\s+/);
+          var xs = [], ys = [];
+          for (j = 0; j < pts.length; j++) {
+            var xy = pts[j].split(',');
+            if (xy.length < 2) continue;
+            var px = num(xy[0]), py = num(xy[1]);
+            if (px === null || py === null) continue;
+            xs.push(px); ys.push(py);
+          }
+          if (!xs.length) continue;
+          lines.push({
+            y: (Math.min.apply(null, ys) + Math.max.apply(null, ys)) / 2,
+            x0: Math.min.apply(null, xs),
+            x1: Math.max.apply(null, xs)
+          });
         }
-        if (!xs.length) continue;
-        lines.push({
-          y: (Math.min.apply(null, ys) + Math.max.apply(null, ys)) / 2,
-          x0: Math.min.apply(null, xs),
-          x1: Math.max.apply(null, xs)
-        });
-      }
-      lines.sort(function (a, b) { return a.y - b.y; });
-      var uniq = [];
-      for (i = 0; i < lines.length; i++) {
-        var L = lines[i], hit = null;
-        for (j = 0; j < uniq.length; j++) {
-          if (Math.abs(uniq[j].y - L.y) <= 1) { hit = uniq[j]; break; }
+        lines.sort(function (a, b) { return a.y - b.y; });
+        var uniq = [];
+        for (i = 0; i < lines.length; i++) {
+          var L = lines[i], hit = null;
+          for (j = 0; j < uniq.length; j++) {
+            if (Math.abs(uniq[j].y - L.y) <= 1) { hit = uniq[j]; break; }
+          }
+          if (hit) {
+            if (L.x0 < hit.x0) hit.x0 = L.x0;
+            if (L.x1 > hit.x1) hit.x1 = L.x1;
+          } else {
+            uniq.push({ y: L.y, x0: L.x0, x1: L.x1 });
+          }
         }
-        if (hit) {
-          if (L.x0 < hit.x0) hit.x0 = L.x0;
-          if (L.x1 > hit.x1) hit.x1 = L.x1;
-        } else {
-          uniq.push({ y: L.y, x0: L.x0, x1: L.x1 });
+        var staves = [], cur = null;
+        for (i = 0; i < uniq.length; i++) {
+          if (!cur || uniq[i].y - cur[cur.length - 1].y > 40) { cur = [uniq[i]]; staves.push(cur); }
+          else cur.push(uniq[i]);
         }
+        return staves;
       }
-      var staves = [], cur = null;
-      for (i = 0; i < uniq.length; i++) {
-        if (!cur || uniq[i].y - cur[cur.length - 1].y > 40) { cur = [uniq[i]]; staves.push(cur); }
-        else cur.push(uniq[i]);
-      }
-      return staves;
-    }
 
-    // 按谱号字形的锚线判断谱表用什么谱号：G 谱号锚在底数第 2 线 → treble，依此类推
-    function clefTypeFor(svg, staff) {
-      var clefs = svg.querySelectorAll('.Clef');
-      if (!clefs.length) return null;
-      var top = staff[0].y, bot = staff[staff.length - 1].y;
-      var x0 = staff[0].x0, n = staff.length;
-      var spacing = n > 1 ? (bot - top) / (n - 1) : 24.8;
-      var bestY = null, bestD = Infinity;
-      for (var i = 0; i < clefs.length; i++) {
-        var tr = /matrix\(\s*([^)]+)\)/.exec(clefs[i].getAttribute('transform') || '');
-        if (!tr) continue;
-        var v = tr[1].split(',');
-        if (v.length < 6) continue;
-        var cx = parseFloat(v[4]), cy = parseFloat(v[5]);
-        if (!isFinite(cx) || !isFinite(cy)) continue;
-        if (cy < top - spacing || cy > bot + spacing) continue;   // 谱号须落在本谱表范围内
-        if (cx < x0 - 40 || cx > x0 + 300) continue;              // 谱号画在谱表左端
-        var d = Math.abs(cy - (top + bot) / 2);
-        if (d < bestD) { bestD = d; bestY = cy; }
-      }
-      if (bestY === null) return null;
-      var idxFromBottom = n - 1 - Math.round((bestY - top) / spacing);
-      if (idxFromBottom === 1) return 'treble';
-      if (idxFromBottom === 3) return 'bass';
-      if (idxFromBottom === 2) return 'alto';
-      return null;
-    }
-
-    // 给本 svg 内每个可见谱表加音高标注（幂等：已标过则跳过）：
-    // 左侧 = 五条线的线音名，右侧 = 六个位置的间音高（一线以下、一到四间、五线之上）
-    function annotateSvg(svg) {
-      if (!svg || svg.hasAttribute('data-lineNames')) return;
-      var vbAttr = svg.getAttribute('viewBox');
-      var vb = (vbAttr || '').split(/[\s,]+/).map(Number);
-      if (vb.length < 4 || !isFinite(vb[2]) || !isFinite(vb[3]) || vb[2] <= 0 || vb[3] <= 0) return;
-      svg.setAttribute('data-lineNames', '1');
-
-      var winTop = vb[1] - 6, winBot = vb[1] + vb[3] + 6;
-      var staves = collectStaves(svg);
-      var made = 0;
-      for (var i = 0; i < staves.length; i++) {
-        var staff = staves[i];
-        if (staff.length < 3) continue;
+      // 按谱号字形的锚线判断谱表用什么谱号：G 谱号锚在底数第 2 线 → treble，依此类推
+      function clefTypeFor(svg, staff) {
+        var clefs = svg.querySelectorAll('.Clef');
+        if (!clefs.length) return null;
         var top = staff[0].y, bot = staff[staff.length - 1].y;
-        if (top < winTop || bot > winBot) continue;   // 只标落在本 system 裁剪窗内的谱表
-        var type = clefTypeFor(svg, staff);
-        if (!type) continue;
-        var names = LINE_NAMES[type];
-        var x0 = staff[0].x0;
-        var n = staff.length;
-        // 音高与对应谱线对齐：每个标注的垂直位置就取它对应那条谱线的 y（上下留白天然相等，
-        // 整体不再偏高/偏低）；水平方向左右两列错位（li 偶近列、li 奇远列），两列 x 区间互不干扰，
-        // 所以即使行距等于线距也不会挤在一起；指向线从音高右缘水平指到谱线左端，不倾斜。
-        var font = FONT;
-        for (var li = 0; li < n; li++) {
-          var ni = n - 1 - li;   // 顶线 → 数组里最高的音名
-          if (!names[ni]) continue;
-          var ly = staff[li].y;                                 // 与对应谱线对齐
-          var xr = x0 - (li % 2 ? X_FAR : X_NEAR);              // 错位显示：奇数行远列、偶数行近列（左右左右相间）
-          var t = document.createElementNS(NS, 'text');
-          t.setAttribute('class', 'lineName');
-          t.setAttribute('x', String(xr));
-          t.setAttribute('y', String(ly));
-          t.setAttribute('text-anchor', 'end');
-          t.setAttribute('dominant-baseline', 'central');
-          t.setAttribute('font-size', String(font));
-          t.setAttribute('fill', '#444');
-          t.textContent = names[ni];
-          svg.appendChild(t);
-          var lead = document.createElementNS(NS, 'polyline');
-          lead.setAttribute('class', 'lineLeader');
-          lead.setAttribute('points', (xr + 8) + ',' + ly + ' ' + (x0 - X_TIP) + ',' + ly);   // 水平指向线，不倾斜
-          lead.setAttribute('fill', 'none');
-          lead.setAttribute('stroke', '#888');
-          lead.setAttribute('stroke-width', String(LEADER_W));
-          svg.appendChild(lead);
-          made++;
+        var x0 = staff[0].x0, n = staff.length;
+        var spacing = n > 1 ? (bot - top) / (n - 1) : 24.8;
+        var bestY = null, bestD = Infinity;
+        for (var i = 0; i < clefs.length; i++) {
+          var tr = /matrix\(\s*([^)]+)\)/.exec(clefs[i].getAttribute('transform') || '');
+          if (!tr) continue;
+          var v = tr[1].split(',');
+          if (v.length < 6) continue;
+          var cx = parseFloat(v[4]), cy = parseFloat(v[5]);
+          if (!isFinite(cx) || !isFinite(cy)) continue;
+          if (cy < top - spacing || cy > bot + spacing) continue;   // 谱号须落在本谱表范围内
+          if (cx < x0 - 40 || cx > x0 + 300) continue;              // 谱号画在谱表左端
+          var d = Math.abs(cy - (top + bot) / 2);
+          if (d < bestD) { bestD = d; bestY = cy; }
         }
+        if (bestY === null) return null;
+        var idxFromBottom = n - 1 - Math.round((bestY - top) / spacing);
+        if (idxFromBottom === 1) return 'treble';
+        if (idxFromBottom === 3) return 'bass';
+        if (idxFromBottom === 2) return 'alto';
+        return null;
+      }
 
-        // ---- 右侧「间」音高标注：一线以下、一到四间、五线之上，共 6 个位置 ----
-        // 与左侧线音名同一套做法：画在 viewBox 右边界之外，靠 overflow: visible 显示在留白里。
-        // 垂直位置取「间」的正中（相邻两线 y 的中点）；一线以下 = 底线往下半间，五线之上 = 顶线往上半间。
-        // 列错位与左侧一致（自上而下近/远相间）：相邻标注永远不同列，行距=线距也不会叠字。
-        var snames = SPACE_NAMES[type];
-        var xR = 0;
-        for (var ri = 0; ri < n; ri++) if (staff[ri].x1 > xR) xR = staff[ri].x1;
-        var spacing = n > 1 ? (bot - top) / (n - 1) : 0;
-        for (var k = 0; k < 6; k++) {
-          if (!snames[k]) continue;
-          if (k === 0 || k === 5) { if (n < 2) continue; }   // 一线以下/五线之上：谱表至少要有线
-          else if (k > n - 1) continue;                      // 第 k 间夹在第 k、k+1 条线之间：两条线都要在
-          var sy;
-          if (k === 0) sy = bot + spacing / 2;               // 一线以下：底线下方半间
-          else if (k === 5) sy = top - spacing / 2;          // 五线之上：顶线上方半间
-          else sy = bot - spacing * (k - 0.5);               // 第 k 间：自下往上第 k-1、k 条线的正中
-          var near = (k % 2 === 1);                          // 一/三间、五线之上走近列 → 自上而下近/远相间
-          var tx = xR + (near ? X_NEAR : X_FAR);
-          var st = document.createElementNS(NS, 'text');
-          st.setAttribute('class', 'spaceName');
-          st.setAttribute('x', String(tx));
-          st.setAttribute('y', String(sy));
-          st.setAttribute('text-anchor', 'start');
-          st.setAttribute('dominant-baseline', 'central');
-          st.setAttribute('font-size', String(font));
-          st.setAttribute('fill', '#444');
-          st.textContent = snames[k];
-          svg.appendChild(st);
-          var slead = document.createElementNS(NS, 'polyline');
-          slead.setAttribute('class', 'spaceLeader');
-          slead.setAttribute('points', (xR + X_TIP) + ',' + sy + ' ' + (tx - 8) + ',' + sy);   // 水平指向线，不倾斜
-          slead.setAttribute('fill', 'none');
-          slead.setAttribute('stroke', '#888');
-          slead.setAttribute('stroke-width', String(LEADER_W));
-          svg.appendChild(slead);
-          made++;
+      // 给本 svg 内每个可见谱表加音高标注（幂等：已标过则跳过）：
+      // 左侧 = 五条线的线音名，右侧 = 六个位置的间音高（一线以下、一到四间、五线之上）
+      function annotateSvg(svg) {
+        if (!svg || svg.hasAttribute('data-lineNames')) return;
+        var vbAttr = svg.getAttribute('viewBox');
+        var vb = (vbAttr || '').split(/[\s,]+/).map(Number);
+        if (vb.length < 4 || !isFinite(vb[2]) || !isFinite(vb[3]) || vb[2] <= 0 || vb[3] <= 0) return;
+        svg.setAttribute('data-lineNames', '1');
+
+        var winTop = vb[1] - 6, winBot = vb[1] + vb[3] + 6;
+        var staves = collectStaves(svg);
+        var made = 0;
+        for (var i = 0; i < staves.length; i++) {
+          var staff = staves[i];
+          if (staff.length < 3) continue;
+          var top = staff[0].y, bot = staff[staff.length - 1].y;
+          if (top < winTop || bot > winBot) continue;   // 只标落在本 system 裁剪窗内的谱表
+          var type = clefTypeFor(svg, staff);
+          if (!type) continue;
+          var names = LINE_NAMES[type];
+          var x0 = staff[0].x0;
+          var n = staff.length;
+          // 音高与对应谱线对齐：每个标注的垂直位置就取它对应那条谱线的 y（上下留白天然相等，
+          // 整体不再偏高/偏低）；水平方向左右两列错位（li 偶近列、li 奇远列），两列 x 区间互不干扰，
+          // 所以即使行距等于线距也不会挤在一起；指向线从音高右缘水平指到谱线左端，不倾斜。
+          var font = FONT;
+          for (var li = 0; li < n; li++) {
+            var ni = n - 1 - li;   // 顶线 → 数组里最高的音名
+            if (!names[ni]) continue;
+            var ly = staff[li].y;                                 // 与对应谱线对齐
+            var xr = x0 - (li % 2 ? X_FAR : X_NEAR);              // 错位显示：奇数行远列、偶数行近列（左右左右相间）
+            var t = document.createElementNS(NS, 'text');
+            t.setAttribute('class', 'lineName');
+            t.setAttribute('x', String(xr));
+            t.setAttribute('y', String(ly));
+            t.setAttribute('text-anchor', 'end');
+            t.setAttribute('dominant-baseline', 'central');
+            t.setAttribute('font-size', String(font));
+            t.setAttribute('fill', '#444');
+            t.textContent = names[ni];
+            svg.appendChild(t);
+            var lead = document.createElementNS(NS, 'polyline');
+            lead.setAttribute('class', 'lineLeader');
+            lead.setAttribute('points', (xr + 8) + ',' + ly + ' ' + (x0 - X_TIP) + ',' + ly);   // 水平指向线，不倾斜
+            lead.setAttribute('fill', 'none');
+            lead.setAttribute('stroke', '#888');
+            lead.setAttribute('stroke-width', String(LEADER_W));
+            svg.appendChild(lead);
+            made++;
+          }
+
+          // ---- 右侧「间」音高标注：一线以下、一到四间、五线之上，共 6 个位置 ----
+          // 与左侧线音名同一套做法：画在 viewBox 右边界之外，靠 overflow: visible 显示在留白里。
+          // 垂直位置取「间」的正中（相邻两线 y 的中点）；一线以下 = 底线往下半间，五线之上 = 顶线往上半间。
+          // 列错位与左侧一致（自上而下近/远相间）：相邻标注永远不同列，行距=线距也不会叠字。
+          var snames = SPACE_NAMES[type];
+          var xR = 0;
+          for (var ri = 0; ri < n; ri++) if (staff[ri].x1 > xR) xR = staff[ri].x1;
+          var spacing = n > 1 ? (bot - top) / (n - 1) : 0;
+          for (var k = 0; k < 6; k++) {
+            if (!snames[k]) continue;
+            if (k === 0 || k === 5) { if (n < 2) continue; }   // 一线以下/五线之上：谱表至少要有线
+            else if (k > n - 1) continue;                      // 第 k 间夹在第 k、k+1 条线之间：两条线都要在
+            var sy;
+            if (k === 0) sy = bot + spacing / 2;               // 一线以下：底线下方半间
+            else if (k === 5) sy = top - spacing / 2;          // 五线之上：顶线上方半间
+            else sy = bot - spacing * (k - 0.5);               // 第 k 间：自下往上第 k-1、k 条线的正中
+            var near = (k % 2 === 1);                          // 一/三间、五线之上走近列 → 自上而下近/远相间
+            var tx = xR + (near ? X_NEAR : X_FAR);
+            var st = document.createElementNS(NS, 'text');
+            st.setAttribute('class', 'spaceName');
+            st.setAttribute('x', String(tx));
+            st.setAttribute('y', String(sy));
+            st.setAttribute('text-anchor', 'start');
+            st.setAttribute('dominant-baseline', 'central');
+            st.setAttribute('font-size', String(font));
+            st.setAttribute('fill', '#444');
+            st.textContent = snames[k];
+            svg.appendChild(st);
+            var slead = document.createElementNS(NS, 'polyline');
+            slead.setAttribute('class', 'spaceLeader');
+            slead.setAttribute('points', (xR + X_TIP) + ',' + sy + ' ' + (tx - 8) + ',' + sy);   // 水平指向线，不倾斜
+            slead.setAttribute('fill', 'none');
+            slead.setAttribute('stroke', '#888');
+            slead.setAttribute('stroke-width', String(LEADER_W));
+            svg.appendChild(slead);
+            made++;
+          }
         }
       }
-    }
 
-    function syncAll() {
-      var svgs = host.querySelectorAll('.flowSys svg');
-      for (var i = 0; i < svgs.length; i++) annotateSvg(svgs[i]);
-    }
+      function syncAll() {
+        var svgs = host.querySelectorAll('.flowSys svg');
+        for (var i = 0; i < svgs.length; i++) annotateSvg(svgs[i]);
+      }
 
-    // 引擎在 resize/换数据时会重建 DOM → 重建后重新标注；hide-jp 切换也会触发同步。
-    var raf = 0;
-    function schedule() {
-      if (raf) return;
-      raf = requestAnimationFrame(function () { raf = 0; syncAll(); });
-    }
-    try {
-      new MutationObserver(schedule).observe(host, { childList: true, attributes: true, attributeFilter: ['class'] });
-    } catch (e) { }
-    schedule();
-  })();
+      // 引擎在 resize/换数据时会重建 DOM → 重建后重新标注；hide-jp 切换也会触发同步。
+      var raf = 0;
+      function schedule() {
+        if (raf) return;
+        raf = requestAnimationFrame(function () { raf = 0; syncAll(); });
+      }
+      try {
+        new MutationObserver(schedule).observe(host, { childList: true, attributes: true, attributeFilter: ['class'] });
+      } catch (e) { }
+      schedule();
+    })();
 
-  // ================= 嵌入版专属：谱面随页面宽度自动缩放 =================
-  // 引擎只在「竖屏模式按钮」点击时才按新宽度重排；嵌入版（含 mkdocs 场景）里
-  // 窗口缩放、侧栏展开/收起都会改变容器宽度，这里监听宽度变化并按新宽度重建谱面，
-  // 让谱面随页面增大或缩小。防抖 160ms；宽度没变不重建；谱面未首次构建前不触发。
-  (function () {
-    var host = document.getElementById('svgHost');
-    if (!host) return;
-    var lastW = 0;          // 上次谱面构建时的容器宽度（0 = 还没记基线）
-    var timer = 0;
-    function relayout() {
-      var w = host.clientWidth;
-      if (!w || w === lastW) return;      // 宽度没变（只是高度/重绘）→ 不重建
-      var isBaseline = (lastW === 0);     // 第一次只记基线：引擎刚按当前宽度建好，不必重建
-      lastW = w;
-      if (isBaseline) return;
-      if (typeof window.buildFlow !== 'function') return;
-      if (!host.querySelector('.flowSys')) return;   // 谱面还没首次构建 → 等引擎自己建
-      try { window.buildFlow(); } catch (e) { }
-    }
-    function schedule() {
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(function () { timer = 0; relayout(); }, 160);
-    }
-    window.addEventListener('resize', schedule);
-    window.addEventListener('orientationchange', schedule);
-    try {
-      // ResizeObserver 连「容器宽度变而窗口没变」的场景也能覆盖（mkdocs 侧栏收起/展开）
-      if (window.ResizeObserver) new ResizeObserver(schedule).observe(host);
-    } catch (e) { }
-  })();
-</script>
+    // ================= 嵌入版专属：谱面随页面宽度自动缩放 =================
+    // 引擎只在「竖屏模式按钮」点击时才按新宽度重排；嵌入版（含 mkdocs 场景）里
+    // 窗口缩放、侧栏展开/收起都会改变容器宽度，这里监听宽度变化并按新宽度重建谱面，
+    // 让谱面随页面增大或缩小。防抖 160ms；宽度没变不重建；谱面未首次构建前不触发。
+    (function () {
+      var host = document.getElementById('svgHost');
+      if (!host) return;
+      var lastW = 0;          // 上次谱面构建时的容器宽度（0 = 还没记基线）
+      var timer = 0;
+      function relayout() {
+        var w = host.clientWidth;
+        if (!w || w === lastW) return;      // 宽度没变（只是高度/重绘）→ 不重建
+        var isBaseline = (lastW === 0);     // 第一次只记基线：引擎刚按当前宽度建好，不必重建
+        lastW = w;
+        if (isBaseline) return;
+        if (typeof window.buildFlow !== 'function') return;
+        if (!host.querySelector('.flowSys')) return;   // 谱面还没首次构建 → 等引擎自己建
+        try { window.buildFlow(); } catch (e) { }
+      }
+      function schedule() {
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(function () { timer = 0; relayout(); }, 160);
+      }
+      window.addEventListener('resize', schedule);
+      window.addEventListener('orientationchange', schedule);
+      try {
+        // ResizeObserver 连「容器宽度变而窗口没变」的场景也能覆盖（mkdocs 侧栏收起/展开）
+        if (window.ResizeObserver) new ResizeObserver(schedule).observe(host);
+      } catch (e) { }
+    })();
+
+    // ================= 嵌入版专属：自动滚动谱面 =================
+    // 顶栏右侧胶囊：按钮「滚动 / 停止」+ 每秒滚动多少 px（左右按钮增减，不再手填）。
+    // 滚动的是谱面容器 #svgWrap（舞台内的独立滚动区），不带动 mkdocs 页面滚动。
+    // 播放时引擎自己会驱动谱面滚动（scrollYAt），两者会互相拉扯 → 开始滚动前先把播放暂停。
+    (function () {
+      var btn = document.getElementById('scrollBtn');
+      var valEl = document.getElementById('scrollPxVal');
+      var minus = document.getElementById('scrollMinus');
+      var plus = document.getElementById('scrollPlus');
+      var wrap = document.getElementById('svgWrap');
+      if (!btn || !valEl || !minus || !plus || !wrap) return;
+      var STEP = 5, MIN = 5, MAX = 400, DEF = 60;
+      var cur = DEF;
+      // 用 setInterval 而不是 requestAnimationFrame：窗口被遮挡时浏览器会把 rAF 压到 1Hz，
+      // 滚动会变成一跳一大步；setInterval 不受这个限制（隐藏标签页另有 visibilitychange 兜底）。
+      var timer = 0, last = 0, on = false, acc = 0;
+      function speed() { return cur; }
+      function setSpeed(v) {
+        if (!isFinite(v)) v = DEF;
+        v = Math.round(v / STEP) * STEP;
+        v = Math.max(MIN, Math.min(MAX, v));
+        cur = v;
+        valEl.textContent = String(v);
+        try { localStorage.setItem('kb-scroll-px', String(v)); } catch (e) { }
+      }
+      function setBtn(o) {
+        on = o;
+        btn.textContent = o ? '停止' : '滚动';
+        btn.classList.toggle('on', o);
+        btn.title = o ? '停止自动滚动' : '自动滚动谱面（开始滚动会先暂停播放）';
+      }
+      function tick() {
+        if (!on) return;
+        var now = performance.now();
+        if (!last) last = now;
+        var dt = (now - last) / 1000; last = now;
+        var max = wrap.scrollHeight - wrap.clientHeight;
+        if (max <= 0) { setBtn(false); return; }        // 没有可滚的内容 → 停
+        // 浏览器会把 scrollTop 落到整像素：直接用小数推进的话，每帧不足 1px 会被抹平，
+        // 速度低于约 30 px/秒时看起来完全不动。
+        // 所以先用 acc 把小数攒起来，攒够 1px 再推进 → 低速也能真实滚动，且总量不累积误差。
+        acc += speed() * dt;
+        var step = Math.floor(acc);
+        if (step <= 0) return;
+        acc -= step;
+        var next = wrap.scrollTop + step;
+        if (next >= max) { wrap.scrollTop = max; setBtn(false); return; }   // 滚到底 → 自动停
+        wrap.scrollTop = next;
+      }
+      function stop() {
+        setBtn(false);
+        if (timer) { clearInterval(timer); timer = 0; }
+        last = 0;
+        acc = 0;
+      }
+      function start() {
+        var pb = document.getElementById('playBtn');
+        if (pb && pb.textContent.trim() === '暂停') { try { pb.click(); } catch (e) { } }
+        last = 0;
+        acc = 0;
+        setBtn(true);
+        timer = setInterval(tick, 16);
+      }
+      btn.addEventListener('click', function () { if (on) stop(); else start(); });
+
+      // 速度：左右按钮增减（点一次 ±5 px/秒，按住连续增减）；数值记忆在本地存储
+      function bindStep(el, dir) {
+        var hold = 0, rep = 0;
+        function fire() { setSpeed(cur + dir * STEP); }
+        el.addEventListener('click', fire);
+        el.addEventListener('mousedown', function () {
+          hold = setTimeout(function () { rep = setInterval(fire, 70); }, 400);
+        });
+        function release() {
+          if (hold) { clearTimeout(hold); hold = 0; }
+          if (rep) { clearInterval(rep); rep = 0; }
+        }
+        el.addEventListener('mouseup', release);
+        el.addEventListener('mouseleave', release);
+        el.addEventListener('blur', release);
+      }
+      bindStep(minus, -1);
+      bindStep(plus, 1);
+      try {
+        var sv = parseFloat(localStorage.getItem('kb-scroll-px'));
+        if (isFinite(sv) && sv > 0) cur = Math.max(MIN, Math.min(MAX, Math.round(sv / STEP) * STEP));
+      } catch (e) { }
+      valEl.textContent = String(cur);
+
+      // 页面切到后台时 rAF 会被浏览器节流 → 直接停掉，别让它回到前台后突然猛滚
+      document.addEventListener('visibilitychange', function () { if (document.hidden) stop(); });
+    })();
+
+  </script>
 
 
 

@@ -38,7 +38,11 @@
   var soundChk = ui('soundChk', { checked: true });
   var labelChk = ui('labelChk', { checked: true });
   var colorModeSel = ui('colorMode', { value: 'octave' });
-  var fullChk = ui('fullChk', { checked: true });
+  // 88 键模式已取消（需求：界面不再提供「88 键」选项，键区固定跟随曲子音域）。
+  // 页面里已删掉 #fullChk 元素 → ui() 返回占位对象；这里再把 checked 钉死为 false，
+  // 旧数据里的 full88 也不会再把 88 键模式打开（setter 空实现，赋值不会报错）。
+  var fullChk = ui('fullChk', { checked: false });
+  Object.defineProperty(fullChk, 'checked', { get: function () { return false; }, set: function () { } });
   var startMeasSel = document.getElementById('startMeas');
   var volInput = ui('vol', { value: '100' });
   var statusEl = ui('status');

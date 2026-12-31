@@ -52,6 +52,20 @@
     return m;
   }
 
+  // 调号文本（1=C / 1=D♭ …）的实际字宽：canvas 实测后按目标字号换算。
+  // 调号字号放大到与音符一样大后，留位必须按真实字宽算 ——
+  // 原来那个固定的 1.3×字号 是 0.6×字号 时的宽度，字形会越过首个小节线压到第一列音符。
+  var JP_KEY_CTX = null;
+  function jpKeyWidth(text, fs) {
+    try {
+      if (!JP_KEY_CTX) JP_KEY_CTX = document.createElement('canvas').getContext('2d');
+      JP_KEY_CTX.font = '400 ' + JP_RENDER_FS + 'px ' + JP2_SYM_FONT;
+      var w = JP_KEY_CTX.measureText(text).width;
+      if (!(w > 0)) return 0;
+      return w * fs / JP_RENDER_FS;
+    } catch (e) { return 0; }
+  }
+
   // ── 简谱排版微调（可选，默认不启用）────────────────────────────────────
   // 页面在把谱子喂进来之前设 window.KB_JP_OPT = { … } 就能改简谱的字号与
   // 「数字周边留白」；不设这个变量 → 下面所有新算法整段不启用，
@@ -1253,7 +1267,9 @@
         var showLeftTs = (bi === 0) || (ra0 && pa0 && (ra0.beats !== pa0.beats || ra0.beatType !== pa0.beatType));
         if (showLeftTs) {
           // 横版调号/拍号竖式叠置，整体更高（约 ±1.1pF），留足上下空间防裁切
-          var tsHalf = (HORIZ ? 1.15 : 0.74) * pF;
+          // 横版是「调号在上、拍号在下」的竖式叠置：叠带总高 = 调号(1×字号) + 间隙 + 拍号分数式，
+          // 半高要够，否则叠带上下缘会被裁切（竖版是左右并排，0.74×字号 足够）
+          var tsHalf = (HORIZ ? 1.40 : 0.74) * pF;
           if (tsHalf > maxTop) maxTop = tsHalf;
           if (tsHalf > maxBot) maxBot = tsHalf;
         }
@@ -1380,8 +1396,10 @@
         var rowAttr = jp2Rich.measures[blk.jp2m0] || { fifths: jp2Rich.fifths, beats: jp2Rich.beats, beatType: jp2Rich.beatType };
         var keyName = jianpuKeyName(rowAttr.fifths) || '1=C';
         var firstLeft = cols.length ? cols[0].left : groupW;
-        var keyFs = 0.6 * pF;
-        var keyW = 1.3 * pF;
+        // 调号与简谱音符同字号（pF）；留位按 canvas 实测的真实字宽算，
+        // 否则字形会越过首个小节线、压到第一列音符上。
+        var keyFs = pF;
+        var keyW = jpKeyWidth(keyName, keyFs) || (1.3 * pF);
         // 1=C 放在五线谱最左小节线的外侧（左边）：右缘紧贴该小节线左缘（容许负 x，渲染到左侧留白）
         var bar0px = bars.length ? (bars[0] - cropLeft) * sx : 0;
         var keyX = bar0px - keyW - 0.10 * pF;
@@ -1418,7 +1436,9 @@
         for (var ei = 0; ei < changeEvents.length; ei++) {
           var ev = changeEvents[ei];
           if (ev.x == null) continue;
-          var mFs = 0.6 * pF, mW = 1.7 * pF, my = padTop;
+          var mFs = pF, my = padTop;                      // 行内转调标注：与音符同字号
+          var mName = jianpuKeyName(ev.fifths) || '1=C';
+          var mW = jpKeyWidth(mName, mFs) || (1.7 * pF);  // 留位按实测字宽
           var tFs = 0.5 * pF;
           if (ev.keyCh && ev.timeCh) {
             // 调号与拍号同一水平并排（需求 m03084）：调号在左、拍号在右，整体居中于小节线，竖直中心对齐，不再上下叠放
@@ -1429,11 +1449,11 @@
             var gLeft = ev.x - totalW / 2;
             if (gLeft < 2) gLeft = 2;
             if (gLeft + totalW > groupW - 2) gLeft = groupW - 2 - totalW;
-            jp2Text(inner, gLeft, ccy - mFs / 2, keyW2, mFs, jianpuKeyName(ev.fifths) || '1=C', mFs, JP2_SYM_FONT, '#000', 'center');
+            jp2Text(inner, gLeft, ccy - mFs / 2, keyW2, mFs, mName, mFs, JP2_SYM_FONT, '#000', 'center');
             jp2TimeSig(inner, gLeft + keyW2 + gap2, ccy, timeW2, tFs, ev.beats, ev.beatType);
           } else {
             if (ev.keyCh) {
-              jp2Text(inner, ev.x - mW / 2, my, mW, mFs, jianpuKeyName(ev.fifths) || '1=C', mFs, JP2_SYM_FONT, '#000', 'center');
+              jp2Text(inner, ev.x - mW / 2, my, mW, mFs, mName, mFs, JP2_SYM_FONT, '#000', 'center');
             }
             if (ev.timeCh) {
               // 分数式拍号（分子+横线+分母），整体顶部对齐 my
@@ -1726,13 +1746,31 @@
     return arcs;
   }
 
+  // 弧线的定位高度：柱式和弦时取该列「最高音」的上缘。
+  // 和弦的音纵向叠置（低音在下、高音在上：vOff 越小越靠上），
+  // 弧线若按记录自身的音定位，就会横穿和弦中间的音 —— 一律按最高音定位。
+  function jp2ArcTop(rec, F) {
+    var col = rec && rec.col;
+    if (col && col.members && col.members.length > 1) {
+      var mx = -Infinity;
+      for (var q = 0; q < col.members.length; q++) {
+        var mm = col.members[q];
+        if (mm.rest) continue;                 // 休止符排在音符上方，不参与「最高音」
+        var t = (mm.topExt || 0.5 * F) - (mm.vOff || 0);
+        if (t > mx) mx = t;
+      }
+      if (mx > -Infinity) return mx;
+    }
+    return (rec.topExt || 0.5 * F) - (rec.vOff || 0);
+  }
+
   function jp2MakeArc(fromRec, toRec, kind, F, bi) {
     var fc = fromRec.col, tc = toRec.col;
     var sameRow = (fc && tc && fc.bi === bi && tc.bi === bi);
     // 弧线粗细：随字号走，但不再有 1px 硬下限 —— 1px 下限会让简谱里的延音线明显粗过数字笔画，
     // 印到 PDF 上像一条粗黑带。下限改成 0.45px，随字号微增。
     var x0, x1, apexDist, th = Math.max(0.45, 0.055 * F);
-    var fTop = (fromRec.topExt || 0.5 * F) - (fromRec.vOff || 0), tTop = (toRec.topExt || 0.5 * F) - (toRec.vOff || 0);
+    var fTop = jp2ArcTop(fromRec, F), tTop = jp2ArcTop(toRec, F);
     var fx = fromRec.digitX + (fc ? fc.dw : 0.62 * F) / 2;
     var tx = toRec.digitX + (tc ? tc.dw : 0.62 * F) / 2;
     if (kind === 'tie') {
@@ -1758,8 +1796,8 @@
 
   function jp2DrawArc(inner, arc, y0, F, groupW) {
     var x0 = arc.x0, x1 = arc.x1;
-    var baseY0 = y0 - ((arc.from.topExt || 0.5 * F) - (arc.from.vOff || 0)) + 0.02 * F;
-    var baseY1 = y0 - ((arc.to.topExt || 0.5 * F) - (arc.to.vOff || 0)) + 0.02 * F;
+    var baseY0 = y0 - jp2ArcTop(arc.from, F) + 0.02 * F;
+    var baseY1 = y0 - jp2ArcTop(arc.to, F) + 0.02 * F;
     var apexY = y0 - arc.apexDist;
     // 连音（三连音/四连音…）：直角括号盖住整组，顶部中央显示数字（需求 m01881）
     if (arc.kind === 'tuplet') {

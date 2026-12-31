@@ -14,13 +14,19 @@
 /* .stage 的 position:relative 与 .stage #svgWrap 的 margin-top:46px
    已合并进 keyboard-layout.css 的唯一规则，此处不再重复 */
 
-/* 悬浮控制条：播放 / 重播 / 从第 N 小节 / 88 键 / 时间 */
+/* 悬浮控制条：左胶囊＝播放控制，右胶囊＝自动滚动谱面（各自独立胶囊） */
 .topbar {
   position: absolute;
   top: 10px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+}
+.tb-pill {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -30,8 +36,44 @@
   box-shadow: 0 8px 22px rgba(0, 0, 0, .22);
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
-  white-space: nowrap;
 }
+/* 自动滚动胶囊：左右按钮增减「每秒滚动像素数」+ 滚动中的高亮按钮 */
+.tb-scroll .spd {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.tb-scroll .sbtn {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid #333b4a;
+  border-radius: 999px;
+  background: #1b2029;
+  color: #e6e8ee;
+  font-size: 14px;
+  line-height: 1;
+  text-align: center;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.tb-scroll .sbtn:hover { background: #232a36; }
+.tb-scroll .sbtn:active { background: #2f81f7; border-color: #2f81f7; color: #fff; }
+.tb-scroll .spd-val {
+  min-width: 32px;
+  color: #e6e8ee;
+  font-size: 12px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.tb-scroll .spd-unit {
+  color: #93a0b4;
+  font-size: 12px;
+}
+.tb-scroll .btn.on { background: #2f81f7; border-color: #2f81f7; color: #fff; }
 
 .topbar .btn {
   height: 26px;
